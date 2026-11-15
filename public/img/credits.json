@@ -1,0 +1,21 @@
+{
+ "note": "Credits for the photographs in this folder: photos.mjs credits prints the footer block for the ones the pages use.",
+ "photos": [
+  {
+   "file": "photo-f193940391.jpg",
+   "files": [
+    "photo-f193940391-500.jpg",
+    "photo-f193940391-960.jpg",
+    "photo-f193940391-1280.jpg",
+    "photo-f193940391.jpg"
+   ],
+   "id": "f193940391",
+   "alt": "Curitiba Skyline 2",
+   "by": "Wilfredor",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://commons.wikimedia.org/wiki/File:Curitiba_Skyline_2.jpg",
+   "source": "Wikimedia Commons"
+  }
+ ]
+}

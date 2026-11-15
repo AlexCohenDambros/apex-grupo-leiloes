@@ -1,0 +1,274 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/montserrat';
+@import '@fontsource-variable/inter';
+
+/*
+ * Tokens da identidade Apex (seção "Identidade visual e experiência" do plano).
+ * Proporção alvo: 70% preto e grafite, 20% branco e marfim, no máximo 10% dourado.
+ */
+@theme {
+  --color-apex-black: #050505;
+  --color-graphite: #161513;
+  --color-graphite-2: #1f1d1a;
+  --color-line: #2c2925;
+  --color-apex-white: #ffffff;
+  --color-ivory: #f5f3ee;
+  --color-warm-gray: #a8a39a;
+  --color-gold: #e1bc6d;
+  --color-gold-deep: #b58d4f;
+  --color-gold-light: #edc87c;
+  --color-amber: #f6a543;
+  --color-opportunity: #5fbf8a;
+  --color-alert: #e5675a;
+
+  --font-display: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  --nav-h: 72px;
+  --gut: 80px;
+  --gold-gradient: linear-gradient(135deg, #b58d4f, #e1bc6d 55%, #edc87c);
+  --gold-rule: linear-gradient(90deg, transparent, #e1bc6d, transparent);
+  color-scheme: dark;
+}
+@media (max-width: 1023px) {
+  :root { --gut: 48px; }
+}
+@media (max-width: 639px) {
+  :root { --nav-h: 60px; --gut: 20px; }
+}
+
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-padding-top: calc(var(--nav-h) + 16px); -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--color-apex-black);
+    color: var(--color-ivory);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3, h4 { font-family: var(--font-display); color: var(--color-apex-white); margin: 0; text-wrap: balance; }
+  p { margin: 0; text-wrap: pretty; }
+  ::selection { background: rgb(225 188 109 / 0.35); color: #fff; }
+  :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 3px; border-radius: 4px; }
+  a { color: inherit; text-decoration: none; }
+  img { display: block; max-width: 100%; }
+  button { font: inherit; color: inherit; }
+  select, input { font: inherit; }
+}
+
+/* Contêiner único: as mesmas bordas esquerda e direita em todas as telas. */
+@utility wrap {
+  width: min(100% - 2 * var(--gut), 1280px);
+  margin-inline: auto;
+}
+
+/* Linha de assinatura: 1 px dourado que se apaga nas pontas, como no logo. */
+@utility gold-rule {
+  height: 1px;
+  background: var(--gold-rule);
+  border: 0;
+}
+
+@utility text-gold-gradient {
+  background: var(--gold-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Rótulo da marca: caixa alta com espaçamento largo (artes do Grupo Apex). */
+@utility label-caps {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Botões: principal dourado, secundário com contorno, terciário em texto ---------- */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 22px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 180ms var(--ease-out-soft), filter 180ms var(--ease-out-soft),
+      background-color 180ms var(--ease-out-soft), border-color 180ms var(--ease-out-soft);
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0) scale(0.98); }
+  .btn svg { transition: transform 180ms var(--ease-out-soft); }
+  .btn:hover svg.arrow { transform: translateX(3px); }
+
+  .btn-primary { background: var(--gold-gradient); color: var(--color-apex-black); border: 0; }
+  .btn-primary:hover { filter: brightness(1.07); }
+  .btn-primary:active { filter: brightness(0.94); }
+
+  .btn-secondary { background: transparent; color: var(--color-gold); border: 1px solid var(--color-gold-deep); }
+  .btn-secondary:hover { border-color: var(--color-gold); background: rgb(225 188 109 / 0.06); }
+
+  .btn-lg { min-height: 52px; padding: 0 28px; font-size: 16px; }
+  .btn-sm { min-height: 40px; padding: 0 16px; font-size: 14px; }
+
+  .btn[aria-disabled='true'] { opacity: 0.45; pointer-events: none; }
+
+  /* Link de texto com sublinhado que se desenha no hover. */
+  .link-draw {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0% 1px;
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    transition: background-size 220ms var(--ease-out-soft), color 180ms;
+    padding-bottom: 2px;
+  }
+  .link-draw:hover { background-size: 100% 1px; }
+
+  /* Card: sobe 2 px e acende a borda dourada no hover. */
+  .card-lift {
+    transition: transform 220ms var(--ease-out-soft), border-color 220ms var(--ease-out-soft),
+      background-color 220ms var(--ease-out-soft);
+  }
+  .card-lift:hover, .card-lift:focus-within {
+    transform: translateY(-2px);
+    border-color: rgb(225 188 109 / 0.55);
+    background-color: var(--color-graphite-2);
+  }
+  .card-lift .zoom { transition: transform 400ms var(--ease-out-soft); }
+  .card-lift:hover .zoom { transform: scale(1.025); }
+
+  /* Campo de formulário padrão. */
+  .field {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 40px 0 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-line);
+    background-color: var(--color-apex-black);
+    color: var(--color-ivory);
+    font-size: 16px;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23A8A39A' stroke-width='1.5'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    transition: border-color 160ms;
+  }
+  .field:hover { border-color: #4a453e; }
+  .field:focus-visible { border-color: var(--color-gold); outline-offset: 1px; }
+
+  /* Chip de filtro: o ativo ganha borda e texto dourados. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--color-line);
+    background: var(--color-graphite);
+    color: var(--color-ivory);
+    font-size: 14px;
+    cursor: pointer;
+    transition: border-color 160ms, color 160ms, background-color 160ms;
+  }
+  .chip:hover { border-color: #4a453e; }
+  .chip[aria-pressed='true'], .chip:has(input:checked) {
+    border-color: var(--color-gold);
+    color: var(--color-gold);
+    background: rgb(225 188 109 / 0.07);
+  }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip:has(input:focus-visible) { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+
+  /* Skeleton em grafite com brilho dourado sutil. */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--color-graphite);
+    border-radius: var(--radius-sm);
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(225 188 109 / 0.07), transparent);
+    animation: shimmer 1.6s infinite;
+  }
+}
+
+/* ---------- Entrada única do hero ao carregar ---------- */
+@keyframes enter-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes enter-fade {
+  from { opacity: 0; transform: scale(1.04); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes shimmer {
+  to { transform: translateX(100%); }
+}
+@keyframes pulse-travel {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -220; }
+}
+@keyframes ring {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+
+[data-enter] > * {
+  animation: enter-up 700ms var(--ease-out-soft) both;
+}
+[data-enter] > *:nth-child(2) { animation-delay: 90ms; }
+[data-enter] > *:nth-child(3) { animation-delay: 180ms; }
+[data-enter] > *:nth-child(4) { animation-delay: 270ms; }
+[data-enter] > *:nth-child(5) { animation-delay: 360ms; }
+.hero-photo { animation: enter-fade 1400ms var(--ease-out-soft) both; }
+
+.pulse-line {
+  stroke-dasharray: 26 194;
+  animation: pulse-travel 3.2s linear infinite;
+}
+/* O anel do marcador só pulsa quando o card recebe o ponteiro ou o foco. */
+.pin-ring { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.card-lift:hover .pin-ring, .card-lift:focus-within .pin-ring {
+  animation: ring 2.4s var(--ease-out-soft) infinite;
+}
+/* Indicador "atualizado": pulsa três vezes ao carregar e para. */
+.status-ping { animation: ring 2.4s var(--ease-out-soft) 3; opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .pulse-line { stroke-dasharray: none; }
+  .pin-ring, .status-ping { display: none; }
+}

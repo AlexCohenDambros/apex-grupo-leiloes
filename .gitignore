@@ -1,36 +1,74 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# ---------- Dependências ----------
+node_modules/
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.js
+# ---------- Build ----------
+dist/
+dist-ssr/
+*.tsbuildinfo
 
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
+# ---------- Ambiente e segredos (nunca versionar) ----------
+.env
+.env.*
+!.env.example
+*.local
 *.pem
+*.key
 
-# debug
+# ---------- Logs ----------
+logs/
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+pnpm-debug.log*
 
-# local env files
-.env*.local
-.env
+# ---------- Caches de ferramentas ----------
+.eslintcache
+.vite/
+.cache/
 
-# vercel
-.vercel
+# ---------- Testes ----------
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# ---------- Verificação visual (skill design-taste-frontend) ----------
+.taste-skill/
+shots/
+
+# ---------- Hospedagem ----------
+.vercel/
+
+# ---------- Backend Python (services/worker, fases seguintes) ----------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+
+# ---------- Supabase CLI (supabase/) ----------
+supabase/.temp/
+supabase/.branches/
+
+# ---------- Configurações pessoais ----------
+.claude/settings.local.json
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ---------- Sistema operacional ----------
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
