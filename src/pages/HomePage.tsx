@@ -1,30 +1,14 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, Search } from 'lucide-react'
 import { HeroSearch } from '@/components/search/HeroSearch'
+import { Screen } from '@/components/layout/Screen'
 import { LotCard } from '@/components/lot/LotCard'
 import { getHomeStats, listActiveSources, listCities, searchLots } from '@/data/repository'
 import { DEFAULT_FILTERS, PROPERTY_TYPES } from '@/lib/filters'
 import { formatBRL, formatTime, propertyTypeLabel } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
-
-/** Seção de uma tela no desktop: título no topo, mesmo respiro em todas. */
-function Screen({
-  id,
-  className = '',
-  children,
-}: {
-  id: string
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <section id={id} className={`py-24 lg:flex lg:min-h-svh lg:flex-col lg:justify-start lg:pt-[120px] lg:pb-[72px] ${className}`}>
-      <div className="wrap">{children}</div>
-    </section>
-  )
-}
 
 export default function HomePage() {
   useDocumentTitle('')

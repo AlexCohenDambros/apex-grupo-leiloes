@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ArrowUpRight, CalendarDays } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, Lock } from 'lucide-react'
 import type { LotView } from '@/data/repository'
 import { formatBRL, formatDateShort, formatTime, modalityLabel, summaryLine } from '@/lib/format'
 import { countdownLabel } from '@/lib/countdown'
@@ -12,17 +12,21 @@ interface Props {
   view: LotView
   now: Date
   headingLevel?: 'h2' | 'h3'
+  /** Visitante sem conta: o card leva ao login e o botão do leiloeiro vira "Entrar para ver". */
+  locked?: boolean
 }
 
 /**
  * Card do imóvel (seção Interface do plano). O card inteiro leva ao resumo;
  * o botão "Ver no leiloeiro" fica acima do link do card e abre a rota /ir em nova aba.
  */
-export function LotCard({ view, now, headingLevel = 'h3' }: Props) {
+export function LotCard({ view, now, headingLevel = 'h3', locked = false }: Props) {
   const { lot, source, price, discount, nextRoundAt } = view
   const Heading = headingLevel
   const countdown = nextRoundAt ? countdownLabel(nextRoundAt, now) : null
   const highDiscount = discount !== null && discount >= 0.3
+  const lotHref = `/imovel/${lot.id}`
+  const loginHref = `/entrar?redirect=${encodeURIComponent(lotHref)}`
 
   return (
     <article className="card-lift group relative flex flex-col overflow-hidden rounded-md border border-line bg-graphite">
@@ -43,7 +47,7 @@ export function LotCard({ view, now, headingLevel = 'h3' }: Props) {
           })}
         </p>
         <Heading className="mt-1.5 font-sans text-[17px] leading-snug font-medium text-apex-white">
-          <Link to={`/imovel/${lot.id}`} className="after:absolute after:inset-0 after:content-['']">
+          <Link to={locked ? loginHref : lotHref} className="after:absolute after:inset-0 after:content-['']">
             {lot.district}, {lot.city}
           </Link>
         </Heading>
@@ -81,16 +85,27 @@ export function LotCard({ view, now, headingLevel = 'h3' }: Props) {
         <div className="mt-auto pt-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <span className="truncate text-[13px] text-warm-gray">{source.name}</span>
-            <a
-              href={`/ir/${lot.id}`}
-              target="_blank"
-              rel="noopener"
-              className="btn btn-secondary btn-sm relative z-10"
-              aria-label={`Ver no leiloeiro: ${lot.district}, ${lot.city} (abre em nova aba)`}
-            >
-              Ver no leiloeiro
-              <ArrowUpRight size={15} aria-hidden="true" />
-            </a>
+            {locked ? (
+              <Link
+                to={loginHref}
+                className="btn btn-secondary btn-sm relative z-10"
+                aria-label={`Entrar para ver o edital e o leiloeiro: ${lot.district}, ${lot.city}`}
+              >
+                <Lock size={14} aria-hidden="true" />
+                Entrar para ver
+              </Link>
+            ) : (
+              <a
+                href={`/ir/${lot.id}`}
+                target="_blank"
+                rel="noopener"
+                className="btn btn-secondary btn-sm relative z-10"
+                aria-label={`Ver no leiloeiro: ${lot.district}, ${lot.city} (abre em nova aba)`}
+              >
+                Ver no leiloeiro
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
+            )}
           </div>
         </div>
       </div>

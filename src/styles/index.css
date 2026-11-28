@@ -20,6 +20,8 @@
   --color-amber: #f6a543;
   --color-opportunity: #5fbf8a;
   --color-alert: #e5675a;
+  /* Amarelo da barra de força da senha (estado intermediário). */
+  --color-caution: #f2c94c;
 
   --font-display: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
@@ -135,6 +137,10 @@
   .btn-sm { min-height: 40px; padding: 0 16px; font-size: 14px; }
 
   .btn[aria-disabled='true'] { opacity: 0.45; pointer-events: none; }
+  /* Em telas estreitas o rótulo pode quebrar linha em vez de vazar da tela. */
+  @media (max-width: 639px) {
+    .btn { white-space: normal; text-align: center; line-height: 1.25; padding-block: 8px; }
+  }
 
   /* Link de texto com sublinhado que se desenha no hover. */
   .link-draw {
@@ -218,6 +224,66 @@
     background: linear-gradient(90deg, transparent, rgb(225 188 109 / 0.07), transparent);
     animation: shimmer 1.6s infinite;
   }
+
+  /* Campo de texto dos formulários de conta. */
+  .input {
+    width: 100%;
+    min-height: 50px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-line);
+    background-color: var(--color-graphite);
+    color: var(--color-ivory);
+    font-size: 16px;
+    transition: border-color 160ms, box-shadow 160ms, background-color 160ms;
+  }
+  .input::placeholder { color: #6f6a62; }
+  .input:hover { border-color: #4a453e; }
+  .input:focus { outline: none; border-color: var(--color-gold); background-color: var(--color-apex-black); box-shadow: 0 0 0 3px rgb(225 188 109 / 0.16); }
+  .input[aria-invalid='true'] { border-color: var(--color-alert); }
+  .input[aria-invalid='true']:focus { box-shadow: 0 0 0 3px rgb(229 103 90 / 0.2); }
+  .input.has-icon { padding-left: 44px; }
+  .input.has-trailing { padding-right: 52px; }
+  .input[type='date'] { color-scheme: dark; }
+  .input:-webkit-autofill,
+  .input:-webkit-autofill:hover,
+  .input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--color-ivory);
+    caret-color: var(--color-ivory);
+    box-shadow: 0 0 0 1000px var(--color-graphite-2) inset;
+    transition: background-color 9999s;
+  }
+
+  /* Caixa de seleção da marca. */
+  .check {
+    appearance: none;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border-radius: 5px;
+    border: 1.5px solid #5a544b;
+    background: var(--color-graphite) center / 14px no-repeat;
+    cursor: pointer;
+    transition: background-color 160ms, border-color 160ms;
+  }
+  .check:hover { border-color: var(--color-gold-deep); }
+  .check:checked {
+    border-color: var(--color-gold);
+    background-color: var(--color-gold);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23050505' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.5 3 3 6-7'/%3E%3C/svg%3E");
+  }
+  .check[aria-invalid='true'] { border-color: var(--color-alert); }
+
+  .spinner {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: spin 700ms linear infinite;
+  }
+  .btn[disabled] { cursor: progress; opacity: 0.85; transform: none; }
 }
 
 /* ---------- Entrada única do hero ao carregar ---------- */
@@ -228,6 +294,9 @@
 @keyframes enter-fade {
   from { opacity: 0; transform: scale(1.04); }
   to { opacity: 1; transform: none; }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 @keyframes shimmer {
   to { transform: translateX(100%); }

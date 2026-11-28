@@ -37,7 +37,14 @@ Não há API pública oficial da Caixa para imóveis à venda; os canais oficiai
 
 ## Escopo do produto
 
-A ferramenta encontra, organiza e encaminha; a compra acontece sempre no site do leiloeiro. Suposição: começa como ferramenta interna da Apex e é construída pronta para abrir ao público depois, com login e planos.
+A ferramenta encontra, organiza e encaminha; a compra acontece sempre no site do leiloeiro.
+
+**Quem acessa.** A ferramenta é exclusiva dos alunos dos planos Leilões Professional e Leilões Mastermind da Apex Academy (ver `Escopo_Apex_Academy_Leiloes.pdf`, seção 04). O Leilões Essencial não inclui o acesso.
+
+- **Visitante:** vê só a página inicial informativa: o que é a ferramenta, alguns imóveis de exemplo, o curso, os planos e como liberar o acesso. Busca, resumo do imóvel, documentos e saída para o leiloeiro exigem conta ativa.
+- **Cadastro em duas etapas:** (1) e-mail, senha forte (8+ caracteres com maiúscula, minúscula, número e símbolo), nome, sobrenome, data de nascimento (18+) e aceite dos Termos e da Política de Privacidade, com versão e data registradas; (2) código único recebido na compra. A conta só é ativada com um código válido.
+- **Código de acesso:** gerado no servidor a partir do webhook da compra aprovada, não sequencial, vinculado à transação e ao plano, de uso único e intransferível. A validação acontece numa função do servidor, com limite de tentativas. Reembolso ou chargeback suspende o acesso.
+- **Sessão:** quem entra continua conectado entre visitas até clicar em sair e confirmar. Há recuperação de senha por e-mail.
 
 **O que faz**
 
@@ -393,7 +400,7 @@ Front em React (Vite) na Vercel, backend em Python num worker próprio e Supabas
 | Agendamento e fila | pg\_cron + Supabase Queues (pgmq) | Enfileira coletas; timeout de visibilidade e nova tentativa |
 | Banco | Supabase Postgres + PostGIS + pg\_trgm | Mapa, raio, busca aproximada, deduplicação |
 | Arquivos | Supabase Storage, bucket privado | Snapshots de 30 dias e arquivos da Caixa |
-| Usuários | Supabase Auth + RLS | Login, favoritos, buscas salvas e acesso ao admin |
+| Usuários | Supabase Auth + RLS | Login, ativação por código de acesso (tabela de códigos + Edge Function com limite de tentativas), favoritos, buscas salvas e acesso ao admin. As views de lotes só respondem a usuários com plano ativo |
 | Segredos | Variáveis de ambiente do servidor e da Vercel | Credencial do papel `worker` só no servidor do worker; a Vercel usa a chave pública e a sessão do usuário; a `service_role` fica fora das duas aplicações |
 | IA | API de LLM chamada pelo worker | Só lotes novos ou alterados |
 | Alertas | Worker + e-mail transacional; WhatsApp Business na fase 2 | Disparados ao fim de cada coleta |
@@ -433,13 +440,17 @@ Os riscos que mais pesam são coletar fora das regras das plataformas, quebra si
 
 ## Próximos passos
 
-**Etapa atual: protótipo visual estático (antes da fase 0).** Front em Vite + React + TypeScript rodando só em `localhost`, com dados fictícios em arquivo local, sem banco, sem login, sem coleta e sem contas em serviços externos. O objetivo é validar a identidade visual e o fluxo das telas (início, busca com filtros, página do imóvel, saída para o leiloeiro e painel de fontes) antes de investir no backend. A camada de dados fica isolada num único módulo, para depois trocar o arquivo local pelo Supabase sem reescrever as telas. A interface avisa que os dados são fictícios.
+**Etapa atual: protótipo visual estático (antes da fase 0).** Front em Vite + React + TypeScript rodando só em `localhost`, com dados fictícios em arquivo local, sem banco, sem coleta e sem contas em serviços externos. O objetivo é validar a identidade visual e o fluxo das telas (página informativa, entrar, cadastro, ativação por código, recuperação de senha, início do aluno, busca com filtros, página do imóvel, saída para o leiloeiro e painel de fontes) antes de investir no backend. Login, cadastro e ativação são simulados no navegador: qualquer e-mail, senha e código válidos funcionam, nenhuma senha é guardada e a autenticação fica isolada em `src/auth/mockAuth.ts`, para depois trocar pelo Supabase Auth. A camada de dados fica isolada num único módulo, para depois trocar o arquivo local pelo Supabase sem reescrever as telas. A interface avisa que os dados são fictícios.
 
 A fase 0 começa com o arquivo da Caixa-PR e com cinco pendências que dependem da Apex.
 
 **Decisões da Apex**
 
-- [ ] Uso interno ou produto público (define login, planos e a urgência do parecer jurídico).
+- [x] Público da ferramenta: alunos dos planos Leilões Professional e Leilões Mastermind, com conta e código de acesso.
+- [ ] Validade do acesso à ferramenta (vitalício, 12 meses ou enquanto durar a turma) e o que acontece ao fim do prazo.
+- [ ] Confirmar a idade mínima de 18 anos no cadastro.
+- [ ] Texto final dos Termos de Uso e da Política de Privacidade (o protótipo tem minutas), encarregado de dados (DPO) e prazo de retenção.
+- [ ] Plataforma de venda do curso (Kiwify, Hotmart ou ambas), que define o webhook de geração do código.
 - [ ] Região inicial: só PR ou PR + SC + SP.
 - [ ] Lista dos leiloeiros que você já acompanha, para priorizar adaptadores.
 - [ ] Domínio do Apex Leilões e registro da marca no INPI.

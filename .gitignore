@@ -1,6 +1,8 @@
 # ---------- Dependências ----------
 node_modules/
 
+*.pdf
+
 # ---------- Build ----------
 dist/
 dist-ssr/

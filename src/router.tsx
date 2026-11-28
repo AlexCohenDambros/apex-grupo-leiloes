@@ -1,25 +1,56 @@
 import { lazy } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { AppLayout } from '@/components/layout/AppLayout'
-import HomePage from '@/pages/HomePage'
+import { AuthLayout } from '@/components/layout/AuthLayout'
+import { GuestOnly, RequireMember } from '@/auth/guards'
+import HomeRoute from '@/pages/HomeRoute'
 
-// Telas internas carregadas sob demanda: a página inicial fica mais leve.
+// Telas carregadas sob demanda: a primeira tela fica mais leve.
 const SearchPage = lazy(() => import('@/pages/SearchPage'))
 const LotPage = lazy(() => import('@/pages/LotPage'))
 const RedirectPage = lazy(() => import('@/pages/RedirectPage'))
 const AdminPage = lazy(() => import('@/pages/AdminPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
+const LegalPage = lazy(() => import('@/pages/LegalPage'))
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
+const SignUpPage = lazy(() => import('@/pages/auth/SignUpPage'))
+const ActivatePage = lazy(() => import('@/pages/auth/ActivatePage'))
+const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'))
 
 export const router = createBrowserRouter([
   {
     element: <AppLayout />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: 'busca', element: <SearchPage /> },
-      { path: 'imovel/:id', element: <LotPage /> },
-      { path: 'ir/:id', element: <RedirectPage /> },
-      { path: 'fontes', element: <AdminPage /> },
+      { index: true, element: <HomeRoute /> },
+      { path: 'termos', element: <LegalPage doc="termos" /> },
+      { path: 'privacidade', element: <LegalPage doc="privacidade" /> },
+      {
+        // Só alunos com conta ativada (cadastro + código válido).
+        element: <RequireMember />,
+        children: [
+          { path: 'busca', element: <SearchPage /> },
+          { path: 'imovel/:id', element: <LotPage /> },
+          { path: 'ir/:id', element: <RedirectPage /> },
+          { path: 'fontes', element: <AdminPage /> },
+        ],
+      },
       { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+  {
+    element: <AuthLayout />,
+    children: [
+      {
+        element: <GuestOnly />,
+        children: [
+          { path: 'entrar', element: <LoginPage /> },
+          { path: 'cadastro', element: <SignUpPage /> },
+          { path: 'recuperar-senha', element: <ForgotPasswordPage /> },
+        ],
+      },
+      { path: 'ativar', element: <ActivatePage /> },
+      { path: 'redefinir-senha', element: <ResetPasswordPage /> },
     ],
   },
 ])
