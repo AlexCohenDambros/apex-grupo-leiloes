@@ -19,9 +19,9 @@ export function SignOutDialog({ open, onClose }: { open: boolean; onClose: () =>
     if (!open && dialog.open) dialog.close()
   }, [open])
 
-  function confirm() {
+  async function confirm() {
     onClose()
-    signOut()
+    await signOut()
     navigate('/', { replace: true })
   }
 
@@ -49,7 +49,7 @@ export function SignOutDialog({ open, onClose }: { open: boolean; onClose: () =>
           <button type="button" className="btn btn-secondary" onClick={onClose} autoFocus>
             Continuar conectado
           </button>
-          <button type="button" className="btn btn-primary" onClick={confirm}>
+          <button type="button" className="btn btn-primary" onClick={() => void confirm()}>
             Sair da conta
           </button>
         </div>

@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { TriangleAlert } from 'lucide-react'
-import { TERMS_VERSION } from '@/auth/mockAuth'
+import { TERMS_VERSION } from '@/auth/types'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
 type Doc = 'termos' | 'privacidade'

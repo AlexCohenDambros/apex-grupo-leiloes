@@ -7,7 +7,8 @@ O plano completo do produto está em [Apex Leilões — Plano da Ferramenta de A
 ## Etapa atual: protótipo visual estático
 
 - Roda só em `localhost`. Não tem banco, coleta nem contas em serviços externos.
-- **Login, cadastro e ativação são simulados no navegador.** Qualquer e-mail válido e qualquer senha entram; no cadastro, qualquer código com 8 letras e números ou mais ativa a conta (códigos que começam com `MM` simulam o plano Mastermind). Nenhuma senha é guardada, e os dados da conta ficam só no `localStorage` deste navegador.
+- **Contas no Supabase.** Com o `.env` configurado, login, cadastro, confirmação de e-mail, ativação por código e recuperação de senha usam o Supabase Auth de verdade (veja [Supabase](#supabase)). Os imóveis continuam fictícios.
+- **Modo simulado.** Sem `.env`, ou com `VITE_AUTH_MODE=mock`, a conta é simulada no navegador: qualquer e-mail e senha entram e qualquer código com 8+ letras e números ativa (`MM…` simula o Mastermind). Serve para testes automáticos e demonstrações offline.
 - **Todos os imóveis, números e status das fontes são fictícios.** Ruas e bairros são reais (sem número), mas valores, datas e lotes são inventados. A interface avisa isso no cabeçalho, no rodapé e na página de cada imóvel.
 - As datas das praças são relativas ao dia em que o protótipo é aberto, então contagens regressivas e "praças da semana" continuam fazendo sentido com o passar do tempo.
 
@@ -28,6 +29,30 @@ npm run dev        # http://localhost:5173
 | `npm test` | Testes unitários (Vitest) |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript sem gerar arquivos |
+
+## Supabase
+
+**1. Chaves.** Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` (Supabase → Project Settings → API Keys). A chave publishable é pública. A chave secreta (`sb_secret_…`) e a `service_role` nunca vão para o front: o app se recusa a iniciar se uma delas estiver no `.env`.
+
+**2. Banco.** No SQL Editor do Supabase, rode [supabase/migrations/20261129000000_profiles_access_codes.sql](supabase/migrations/20261129000000_profiles_access_codes.sql) uma vez. Ele cria:
+
+| Objeto | Para quê |
+| --- | --- |
+| `profiles` | Nome, sobrenome, nascimento, status (`pending`, `active`, `suspended`), plano e aceite dos termos. Criado por gatilho no cadastro, que valida idade (18+) e aceite no servidor. O aluno só lê o próprio perfil e só altera nome e preferência de e-mail. |
+| `access_codes` | Códigos de uso único. Guarda só o hash SHA-256 e os 4 últimos caracteres. Depois de usado, o código fica `redeemed` para sempre, mesmo se a conta for apagada. O navegador não lê esta tabela. |
+| `access_code_attempts` | Limite de 5 tentativas erradas a cada 15 minutos por usuário. |
+| `redeem_access_code(código)` | Única função liberada para o site. Trava o código durante a ativação: se duas contas tentarem o mesmo código ao mesmo tempo, só uma consegue. |
+| `generate_access_codes(plano, qtd, e-mail?, transação?)` | Gera códigos. Só pelo SQL Editor ou servidor. |
+| `revoke_access_by_transaction(transação)` | Reembolso ou estorno: revoga o código e suspende a conta. |
+
+Para gerar códigos de teste, rode no SQL Editor: `select * from public.generate_access_codes('professional', 3);`. O código aparece só nessa resposta. Com e-mail (`generate_access_codes('mastermind', 1, 'aluno@exemplo.com')`), ele só ativa a conta criada com aquele e-mail.
+
+**3. Autenticação no painel.**
+- Authentication → URL Configuration: *Site URL* `http://localhost:5173` e, em *Redirect URLs*, `http://localhost:5173/**` (depois, o domínio de produção).
+- Authentication → Sign In / Providers → Email: deixe **Confirm email** ligado e, em *Password requirements*, mínimo de 8 caracteres com minúsculas, maiúsculas, números e símbolos (as mesmas regras do site).
+- O envio de e-mail padrão do Supabase tem limite baixo por hora e serve só para testes. Antes de abrir para alunos, configure um SMTP próprio em Authentication → Emails.
+
+**Fluxo:** cadastro → e-mail de confirmação → o link abre `/ativar` já logado → código → acesso liberado. Contas criadas pelo painel do Supabase, sem os dados do cadastro, são recusadas pelo gatilho: crie as contas pelo site.
 
 ## Quem acessa o quê
 
@@ -65,7 +90,8 @@ React 19, Vite 8, TypeScript (strict), React Router 7, Tailwind CSS 4, Lucide e 
 
 ```
 src/
-├── auth/            # sessão, guards de rota e mockAuth.ts (o único arquivo a trocar pelo Supabase Auth)
+├── auth/            # contrato (types.ts), Supabase (supabaseAuth.ts), simulação (mockAuth.ts), guards
+supabase/migrations/ # SQL do banco: perfis, códigos de acesso e funções
 ├── data/            # tipos de domínio, dados fictícios, conteúdo do curso e repository.ts
 ├── lib/             # regras puras: preço vigente, desconto, filtros, formatação e validação de formulários
 ├── components/
@@ -84,7 +110,7 @@ src/
 - **Regras de negócio puras e testadas.** O preço vigente (lance atual, senão o mínimo da praça vigente, senão o valor da venda direta) e o desconto (`1 − preço / avaliação`, vazio quando não há avaliação) ficam em [src/lib/pricing.ts](src/lib/pricing.ts), com testes.
 - **Filtros vindos da URL são tratados como entrada não confiável.** Só valores de listas conhecidas são aceitos; o resto é descartado ([src/lib/filters.ts](src/lib/filters.ts)).
 - **Sem fotos de terceiros nos imóveis**, como pede o plano. No lugar entra um mapa escuro abstrato, gerado a partir do id do lote, com o ícone do tipo de imóvel. Ele não representa a localização real.
-- **Autenticação isolada.** As telas usam só `useAuth()`. Na fase com Supabase, [src/auth/mockAuth.ts](src/auth/mockAuth.ts) passa a chamar o Supabase Auth, e a validação do código vira uma função no servidor com limite de tentativas. A trava das rotas no front é só experiência de uso: a proteção real dos dados fica no banco (RLS e views só para planos ativos).
+- **Autenticação isolada.** As telas usam só `useAuth()`. [src/auth/backend.ts](src/auth/backend.ts) escolhe o Supabase ([supabaseAuth.ts](src/auth/supabaseAuth.ts)) ou a simulação ([mockAuth.ts](src/auth/mockAuth.ts)). Status, plano e uso do código só mudam por funções no banco; o navegador não consegue se promover a aluno ativo. A trava das rotas no front é experiência de uso: quando os imóveis forem para o banco, as views precisam exigir `profiles.status = 'active'` (RLS).
 - **Validação dos formulários testada.** E-mail, senha forte (8+ caracteres, maiúscula, minúscula, número e símbolo; máximo de 72, o limite do bcrypt), nome, idade mínima de 18 anos, código e redirecionamento seguro depois do login (só caminhos internos) ficam em [src/lib/validation.ts](src/lib/validation.ts), com testes.
 - **Aceite registrado.** O cadastro guarda a versão e a data do aceite dos Termos e da Política. O consentimento para receber novidades é separado, opcional e começa desmarcado.
 - **Marca provisória.** O logotipo oficial em SVG ainda não foi recebido; [src/components/ui/BrandMark.tsx](src/components/ui/BrandMark.tsx) é o único ponto a trocar.

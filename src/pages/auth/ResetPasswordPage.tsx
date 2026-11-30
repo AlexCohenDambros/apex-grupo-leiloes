@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Check, Lock } from 'lucide-react'
+import { Check, Lock, TriangleAlert } from 'lucide-react'
+import { AuthError } from '@/auth/types'
 import { useAuth } from '@/auth/context'
 import { PasswordField } from '@/components/auth/fields'
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter'
-import { AuthHeading, PrototypeNote, SubmitButton } from '@/components/auth/bits'
+import { AuthHeading, FormAlert, PrototypeNote, SubmitButton } from '@/components/auth/bits'
 import { PASSWORD_MAX, validateNewPassword, validatePasswordConfirmation } from '@/lib/validation'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
@@ -14,13 +15,14 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
  */
 export default function ResetPasswordPage() {
   useDocumentTitle('Criar nova senha')
-  const { status, resetPassword } = useAuth()
+  const { status, mode, resetPassword } = useAuth()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [touched, setTouched] = useState({ password: false, confirm: false })
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
 
   const errors = {
     password: validateNewPassword(password),
@@ -36,12 +38,36 @@ export default function ResetPasswordPage() {
       return
     }
     setLoading(true)
+    setFormError(null)
     try {
       await resetPassword(password)
       setDone(true)
+    } catch (err) {
+      setFormError(err instanceof AuthError ? err.message : 'Não foi possível salvar a senha agora. Tente de novo em instantes.')
     } finally {
       setLoading(false)
     }
+  }
+
+  if (status === 'loading') return <div className="skeleton h-[420px]" aria-busy="true" aria-label="Carregando" />
+
+  // Com Supabase, o link do e-mail cria uma sessão temporária. Sem ela, o link expirou ou já foi usado.
+  if (mode === 'supabase' && status === 'guest' && !done) {
+    return (
+      <div>
+        <span className="grid size-14 place-items-center rounded-full border border-amber/60 bg-amber/10 text-amber">
+          <TriangleAlert size={26} strokeWidth={1.6} aria-hidden="true" />
+        </span>
+        <div className="mt-6">
+          <AuthHeading title="Link expirado">
+            Este link de nova senha expirou ou já foi usado. Peça outro: ele chega em alguns minutos.
+          </AuthHeading>
+        </div>
+        <Link to="/recuperar-senha" className="btn btn-primary btn-lg mt-8 w-full">
+          Pedir novo link
+        </Link>
+      </div>
+    )
   }
 
   if (done) {
@@ -65,6 +91,7 @@ export default function ResetPasswordPage() {
       <AuthHeading title="Criar nova senha">Escolha uma senha forte, diferente das que você usa em outros sites.</AuthHeading>
 
       <form noValidate onSubmit={onSubmit} className="mt-8 space-y-5">
+        {formError && <FormAlert tone="error">{formError}</FormAlert>}
         <div>
           <PasswordField
             id="nova-senha"

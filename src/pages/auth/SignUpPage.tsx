@@ -2,9 +2,10 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowRight, CalendarDays, CircleCheck, CircleX, Lock, Mail } from 'lucide-react'
 import { useAuth } from '@/auth/context'
-import { AuthError } from '@/auth/mockAuth'
+import { AuthError } from '@/auth/types'
 import { Checkbox, PasswordField, TextField } from '@/components/auth/fields'
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter'
+import { ConfirmEmailNotice } from '@/components/auth/ConfirmEmailNotice'
 import { AuthHeading, FormAlert, PrototypeNote, SignupSteps, SubmitButton } from '@/components/auth/bits'
 import {
   PASSWORD_MAX,
@@ -52,6 +53,7 @@ export default function SignUpPage() {
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState<string | null>(null)
 
   const errors: Record<Field, string | null> = {
     firstName: validateName(values.firstName, 'nome'),
@@ -79,7 +81,7 @@ export default function SignUpPage() {
     }
     setLoading(true)
     try {
-      await signUp({
+      const result = await signUp({
         email: values.email,
         password: values.password,
         firstName: values.firstName,
@@ -88,7 +90,11 @@ export default function SignUpPage() {
         acceptedTerms: values.terms,
         marketingOptIn: values.marketing,
       })
-      // O guard de rota leva à etapa 2 (código de acesso).
+      if (result.needsEmailConfirmation) {
+        setAwaitingConfirmation(values.email.trim().toLowerCase())
+        setLoading(false)
+      }
+      // Sem confirmação de e-mail, a sessão já existe e o guard de rota leva à etapa 2 (código).
     } catch (err) {
       setFormError(err instanceof AuthError ? err.message : 'Não foi possível criar a conta agora. Tente de novo em instantes.')
       setLoading(false)
@@ -96,6 +102,8 @@ export default function SignUpPage() {
   }
 
   const loginHref = redirect ? `/entrar?redirect=${encodeURIComponent(redirect)}` : '/entrar'
+
+  if (awaitingConfirmation) return <ConfirmEmailNotice email={awaitingConfirmation} />
 
   return (
     <div>
@@ -148,7 +156,7 @@ export default function SignUpPage() {
           onBlur={blur('email')}
           error={show('email')}
           maxLength={254}
-          hint="Use o mesmo e-mail da compra do curso. Enviamos uma confirmação para ele."
+          hint="Use o mesmo e-mail da compra do curso. Enviamos um link de confirmação para ele."
           required
         />
 

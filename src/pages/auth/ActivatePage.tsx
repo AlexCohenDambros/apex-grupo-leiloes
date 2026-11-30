@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { ArrowRight, Check, KeyRound } from 'lucide-react'
 import { useAuth } from '@/auth/context'
-import { AuthError, PLAN_LABEL, type SessionUser } from '@/auth/mockAuth'
+import { AuthError, PLAN_LABEL, type SessionUser } from '@/auth/types'
 import { TextField } from '@/components/auth/fields'
 import { AuthHeading, FormAlert, PrototypeNote, SignupSteps, SubmitButton } from '@/components/auth/bits'
 import { SignOutDialog } from '@/components/auth/SignOutDialog'
@@ -23,6 +23,8 @@ export default function ActivatePage() {
   const [activated, setActivated] = useState<SessionUser | null>(null)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
 
+  // Vindo do link de confirmação do e-mail, a sessão leva um instante para ser lida.
+  if (status === 'loading') return <div className="skeleton h-[420px]" aria-busy="true" aria-label="Carregando" />
   if (status === 'guest') return <Navigate to="/entrar" replace />
   if (status === 'active' && !activated) return <Navigate to={redirect} replace />
 
@@ -84,7 +86,15 @@ export default function ActivatePage() {
       </div>
 
       <form noValidate onSubmit={onSubmit} className="mt-8 space-y-5">
-        {formError && <FormAlert tone="error">{formError}</FormAlert>}
+        {formError ? (
+          <FormAlert tone="error">{formError}</FormAlert>
+        ) : (
+          user?.status === 'suspended' && (
+            <FormAlert tone="error">
+              Seu acesso está suspenso por reembolso ou estorno da compra. Fale com o suporte da Apex Academy.
+            </FormAlert>
+          )
+        )}
 
         <TextField
           id="ativar-codigo"

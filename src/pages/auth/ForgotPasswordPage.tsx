@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { ArrowLeft, Mail, MailCheck } from 'lucide-react'
 import { useAuth } from '@/auth/context'
 import { TextField } from '@/components/auth/fields'
-import { AuthHeading, PrototypeNote, SubmitButton } from '@/components/auth/bits'
+import { AuthHeading, FormAlert, PrototypeNote, SubmitButton } from '@/components/auth/bits'
+import { AuthError } from '@/auth/types'
 import { normalizeEmail, validateEmail } from '@/lib/validation'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
@@ -18,6 +19,7 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [cooldown, setCooldown] = useState(0)
+  const [sendError, setSendError] = useState<string | null>(null)
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -29,10 +31,13 @@ export default function ForgotPasswordPage() {
 
   async function send(target: string) {
     setLoading(true)
+    setSendError(null)
     try {
       await requestPasswordReset(target)
       setSentTo(target)
       setCooldown(RESEND_SECONDS)
+    } catch (err) {
+      setSendError(err instanceof AuthError ? err.message : 'Não foi possível enviar agora. Tente de novo em instantes.')
     } finally {
       setLoading(false)
     }
@@ -60,6 +65,12 @@ export default function ForgotPasswordPage() {
             para criar uma nova senha. Olhe também a caixa de spam.
           </AuthHeading>
         </div>
+
+        {sendError && (
+          <div className="mt-6">
+            <FormAlert tone="error">{sendError}</FormAlert>
+          </div>
+        )}
 
         <div className="mt-8 space-y-3">
           <Link to="/entrar" className="btn btn-primary btn-lg w-full">
@@ -101,6 +112,7 @@ export default function ForgotPasswordPage() {
       </div>
 
       <form noValidate onSubmit={onSubmit} className="mt-8 space-y-6">
+        {sendError && <FormAlert tone="error">{sendError}</FormAlert>}
         <TextField
           id="recuperar-email"
           label="E-mail"

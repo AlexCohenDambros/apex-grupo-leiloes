@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowRight, Lock, Mail } from 'lucide-react'
 import { useAuth } from '@/auth/context'
-import { AuthError } from '@/auth/mockAuth'
+import { AuthError } from '@/auth/types'
 import { TextField, PasswordField } from '@/components/auth/fields'
 import { AuthHeading, FormAlert, PrototypeNote, SubmitButton } from '@/components/auth/bits'
 import { validateEmail } from '@/lib/validation'
@@ -18,7 +18,7 @@ function redirectNotice(redirect: string | null): string | null {
 
 export default function LoginPage() {
   useDocumentTitle('Entrar')
-  const { signIn } = useAuth()
+  const { signIn, resendConfirmation } = useAuth()
   const [params] = useSearchParams()
   const redirect = params.get('redirect')
   const notice = redirectNotice(redirect)
@@ -29,6 +29,8 @@ export default function LoginPage() {
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [unconfirmed, setUnconfirmed] = useState(false)
+  const [resent, setResent] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
 
   const errors = {
     email: validateEmail(email),
@@ -40,6 +42,8 @@ export default function LoginPage() {
     e.preventDefault()
     setSubmitted(true)
     setFormError(null)
+    setUnconfirmed(false)
+    setResent('idle')
     if (errors.email || errors.password) {
       document.getElementById(errors.email ? 'login-email' : 'login-senha')?.focus()
       return
@@ -50,6 +54,7 @@ export default function LoginPage() {
       // O guard de rota leva ao destino (ou à ativação, se a conta ainda não tem código).
     } catch (err) {
       setFormError(err instanceof AuthError ? err.message : 'Não foi possível entrar agora. Tente de novo em instantes.')
+      setUnconfirmed(err instanceof AuthError && err.code === 'email_not_confirmed')
       setLoading(false)
     }
   }
@@ -61,7 +66,37 @@ export default function LoginPage() {
       <AuthHeading title="Entrar">Acesse a busca de imóveis com o e-mail e a senha da sua conta.</AuthHeading>
 
       <form noValidate onSubmit={onSubmit} className="mt-8 space-y-5">
-        {formError ? <FormAlert tone="error">{formError}</FormAlert> : notice && <FormAlert tone="info">{notice}</FormAlert>}
+        {formError ? (
+          <FormAlert tone="error">
+            {formError}
+            {unconfirmed && (
+              <span className="mt-2 block">
+                {resent === 'sent' ? (
+                  <span className="text-opportunity">Enviamos um novo link de confirmação.</span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={resent === 'sending'}
+                    onClick={async () => {
+                      setResent('sending')
+                      try {
+                        await resendConfirmation(email)
+                        setResent('sent')
+                      } catch {
+                        setResent('error')
+                      }
+                    }}
+                    className="font-semibold text-gold underline-offset-4 hover:underline"
+                  >
+                    {resent === 'sending' ? 'Enviando…' : resent === 'error' ? 'Não deu certo. Tentar reenviar de novo' : 'Reenviar e-mail de confirmação'}
+                  </button>
+                )}
+              </span>
+            )}
+          </FormAlert>
+        ) : (
+          notice && <FormAlert tone="info">{notice}</FormAlert>
+        )}
 
         <TextField
           id="login-email"

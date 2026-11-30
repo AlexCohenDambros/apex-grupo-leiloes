@@ -1,48 +1,64 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AuthContext, type AuthContextValue } from './context'
-import * as api from './mockAuth'
+import { authBackend as api } from './backend'
+import type { SessionUser } from './types'
+
+interface State {
+  loading: boolean
+  user: SessionUser | null
+}
+
+function initialState(): State {
+  const user = api.initialUser()
+  return user === undefined ? { loading: true, user: null } : { loading: false, user }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState(() => api.readSessionUser())
+  const [state, setState] = useState<State>(initialState)
 
-  // Sair (ou entrar) em uma aba vale para as outras abas abertas.
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key === api.SESSION_KEY || e.key === api.USERS_KEY) setUser(api.readSessionUser())
+    let alive = true
+    const apply = (user: SessionUser | null) => alive && setState({ loading: false, user })
+    api.loadUser().then(apply, () => apply(null))
+    // Entrar, sair, renovar o token ou abrir um link de e-mail (em qualquer aba) atualiza a sessão.
+    const unsubscribe = api.subscribe(apply)
+    return () => {
+      alive = false
+      unsubscribe()
     }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  const value = useMemo<AuthContextValue>(
-    () => ({
+  const value = useMemo<AuthContextValue>(() => {
+    const { loading, user } = state
+    const set = (u: SessionUser | null) => setState({ loading: false, user: u })
+    return {
       user,
-      status: user ? user.status : 'guest',
+      status: loading ? 'loading' : !user ? 'guest' : user.status === 'active' ? 'active' : 'pending',
+      mode: api.mode,
       signIn: async (email, password) => {
         const u = await api.signIn(email, password)
-        setUser(u)
+        set(u)
         return u
       },
       signUp: async (input) => {
-        const u = await api.signUp(input)
-        setUser(u)
-        return u
+        const result = await api.signUp(input)
+        if (result.user) set(result.user)
+        return result
       },
       activate: async (code) => {
-        if (!user) throw new api.AuthError('Entre na sua conta para ativar o acesso.')
-        const u = await api.activate(user.email, code)
-        setUser(u)
+        const u = await api.activate(code)
+        set(u)
         return u
       },
+      resendConfirmation: api.resendConfirmation,
       requestPasswordReset: api.requestPasswordReset,
       resetPassword: api.resetPassword,
-      signOut: () => {
-        api.endSession()
-        setUser(null)
+      signOut: async () => {
+        await api.signOut()
+        set(null)
       },
-    }),
-    [user],
-  )
+    }
+  }, [state])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

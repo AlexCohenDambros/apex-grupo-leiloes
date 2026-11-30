@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ChevronDown, KeyRound, LogOut, Search } from 'lucide-react'
 import { useAuth } from '@/auth/context'
-import { PLAN_LABEL } from '@/auth/mockAuth'
+import { PLAN_LABEL } from '@/auth/types'
 import { fullName as getFullName, initials } from '@/auth/display'
 
 /** Menu da conta no cabeçalho (desktop): nome, plano e o botão de sair. */

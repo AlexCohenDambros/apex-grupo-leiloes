@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Check, CircleAlert, Info } from 'lucide-react'
+import { useAuth } from '@/auth/context'
 
 /** Aviso no topo do formulário. Erros usam role="alert" para serem lidos na hora. */
 export function FormAlert({ tone, children }: { tone: 'error' | 'info'; children: ReactNode }) {
@@ -78,6 +79,8 @@ export function AuthHeading({ title, children }: { title: string; children?: Rea
 
 /** Nota do protótipo nas telas de conta: deixa claro que nada é validado de verdade. */
 export function PrototypeNote({ children }: { children: ReactNode }) {
+  const { mode } = useAuth()
+  if (mode !== 'mock') return null
   return (
     <p className="mt-8 rounded-md border border-dashed border-line px-4 py-3 text-[13px] text-warm-gray">
       <span className="font-medium text-ivory/80">Protótipo:</span> {children}
