@@ -2,7 +2,6 @@
 node_modules/
 
 *.pdf
-supabase
 
 # ---------- Build ----------
 dist/

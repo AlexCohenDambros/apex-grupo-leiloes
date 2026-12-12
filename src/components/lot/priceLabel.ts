@@ -7,6 +7,8 @@ export function priceBasisLabel(price: CurrentPrice): string {
       return 'Lance atual'
     case 'praca':
       return price.round ? `${price.round.number}ª praça` : 'Praça'
+    case 'praca-encerrada':
+      return price.round ? `Mínimo da ${price.round.number}ª praça, encerrada` : 'Praça encerrada'
     case 'venda-direta':
       return 'Venda direta'
     case 'sem-preco':

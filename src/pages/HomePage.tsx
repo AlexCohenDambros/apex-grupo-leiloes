@@ -4,22 +4,29 @@ import { ArrowRight, Search } from 'lucide-react'
 import { HeroSearch } from '@/components/search/HeroSearch'
 import { Screen } from '@/components/layout/Screen'
 import { LotCard } from '@/components/lot/LotCard'
-import { getHomeStats, listActiveSources, listCities, searchLots } from '@/data/repository'
-import { DEFAULT_FILTERS, PROPERTY_TYPES } from '@/lib/filters'
-import { formatBRL, formatTime, propertyTypeLabel } from '@/lib/format'
+import { repository } from '@/data/repository'
+import { DEFAULT_FILTERS, PROPERTY_TYPES, type LotFilters } from '@/lib/filters'
+import { useQuery } from '@/lib/useQuery'
+import { formatBRL, propertyTypeLabel, updatedLabel } from '@/lib/format'
+import { LotGridSkeleton } from '@/components/lot/LotGridSkeleton'
+import { LoadError } from '@/components/ui/LoadError'
 import { useNow } from '@/lib/useNow'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
+
+const WEEK_FILTERS: LotFilters = { ...DEFAULT_FILTERS, roundWithinDays: 7, sort: 'praca-asc' }
 
 export default function HomePage() {
   useDocumentTitle('')
   const now = useNow()
-  const stats = useMemo(() => getHomeStats(now), [now])
-  const cities = useMemo(() => listCities(), [])
-  const sources = listActiveSources()
-  const week = useMemo(
-    () => searchLots({ ...DEFAULT_FILTERS, roundWithinDays: 7, sort: 'praca-asc' }, now),
-    [now],
+  const { data: stats } = useQuery('stats', (signal) => repository.getStats(signal), { ttlMs: 120_000 })
+  const { data: options } = useQuery('filter-options', (signal) => repository.getFilterOptions(signal), { ttlMs: 300_000 })
+  const { data: health } = useQuery('source-health', (signal) => repository.getSourceHealth(signal), { ttlMs: 300_000 })
+  // Só os 3 primeiros da semana; o total vem junto, na mesma chamada.
+  const { data: week, error: weekError, reload: reloadWeek } = useQuery('home-week', (signal) =>
+    repository.searchLots(WEEK_FILTERS, 1, 3, signal),
   )
+  const cities = options?.cities ?? []
+  const sources = useMemo(() => (health ?? []).filter((s) => s.active), [health])
 
   return (
     <>
@@ -58,7 +65,7 @@ export default function HomePage() {
                 <span className="status-ping absolute inset-0 rounded-full bg-opportunity" />
                 <span className="relative size-2 rounded-full bg-opportunity" />
               </span>
-              <span className="tnum">Atualizado hoje às {formatTime(stats.lastUpdateAt)}</span>
+              <span className="tnum">{stats ? updatedLabel(stats.lastUpdateAt, now) : 'Carregando…'}</span>
             </p>
             <h1 className="mt-5 text-[clamp(36px,5.2vw,66px)] leading-[1.06] font-medium tracking-[-0.02em]">
               Imóveis em leilão no Paraná, <span className="text-gold-gradient">numa busca só</span>
@@ -76,15 +83,15 @@ export default function HomePage() {
           <dl className="mt-auto grid grid-cols-3 gap-4 border-t border-white/10 pt-6 sm:max-w-[720px]">
             <div>
               <dt className="text-[13px] text-warm-gray">Imóveis abertos</dt>
-              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats.activeLots}</dd>
+              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats ? stats.activeLots : '—'}</dd>
             </div>
             <div>
               <dt className="text-[13px] text-warm-gray">Cidades do PR</dt>
-              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats.cities.length}</dd>
+              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats ? stats.cities.length : '—'}</dd>
             </div>
             <div>
               <dt className="text-[13px] text-warm-gray">Fontes lidas por dia</dt>
-              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats.activeSources}</dd>
+              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats ? stats.activeSources : '—'}</dd>
             </div>
           </dl>
         </div>
@@ -100,15 +107,25 @@ export default function HomePage() {
             </h2>
           </div>
           <Link to="/busca?praca=7&ordem=praca-asc" className="link-draw inline-flex shrink-0 items-center gap-2 text-[15px] font-medium text-gold">
-            Ver as {week.length} praças da semana
+            {week ? `Ver as ${week.total} praças da semana` : 'Ver as praças da semana'}
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
-        <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {week.slice(0, 3).map((v) => (
-            <LotCard key={v.lot.id} view={v} now={now} />
-          ))}
-        </div>
+        {weekError ? (
+          <LoadError className="mt-12" message={weekError.message} onRetry={reloadWeek} />
+        ) : !week ? (
+          <LotGridSkeleton count={3} className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3" />
+        ) : week.items.length === 0 ? (
+          <p className="mt-12 rounded-md border border-dashed border-line px-6 py-10 text-[15px] text-warm-gray">
+            Nenhuma praça nos próximos 7 dias. Veja todos os imóveis abertos na busca.
+          </p>
+        ) : (
+          <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {week.items.map((v) => (
+              <LotCard key={v.lot.id} view={v} now={now} />
+            ))}
+          </div>
+        )}
       </Screen>
 
       {/* ---------- Como funciona ---------- */}
@@ -187,7 +204,7 @@ export default function HomePage() {
           Imóveis por cidade do Paraná
         </h2>
         <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {stats.cities.map((c) => (
+          {(stats?.cities ?? []).map((c) => (
             <li key={c.city}>
               <Link
                 to={`/busca?cidade=${encodeURIComponent(c.city)}`}
@@ -205,7 +222,7 @@ export default function HomePage() {
               </Link>
             </li>
           ))}
-          {stats.cities.length % 3 !== 0 && (
+          {stats && stats.cities.length % 3 !== 0 && (
             <li className={stats.cities.length % 3 === 1 ? 'lg:col-span-2' : ''}>
               <Link
                 to="/busca"

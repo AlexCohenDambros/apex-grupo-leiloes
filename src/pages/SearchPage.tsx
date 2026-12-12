@@ -1,20 +1,25 @@
-import { useId, useMemo, useRef } from 'react'
+import { useEffect, useId, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { SearchX, SlidersHorizontal, X } from 'lucide-react'
 import { FilterPanel } from '@/components/search/FilterPanel'
+import { Pagination } from '@/components/search/Pagination'
 import { LotCard } from '@/components/lot/LotCard'
+import { LotGridSkeleton } from '@/components/lot/LotGridSkeleton'
+import { LoadError } from '@/components/ui/LoadError'
 import { priceStepLabel } from '@/components/search/options'
-import { listActiveSources, listCities, searchLots } from '@/data/repository'
+import { PAGE_SIZE, repository } from '@/data/repository'
 import {
   DEFAULT_FILTERS,
   SORTS,
   countActiveFilters,
+  parsePage,
   parseFilters,
   serializeFilters,
   type LotFilters,
   type SortKey,
 } from '@/lib/filters'
-import { modalityLabel, propertyTypeLabel } from '@/lib/format'
+import { formatInt, modalityLabel, propertyTypeLabel } from '@/lib/format'
+import { prefetch, useQuery } from '@/lib/useQuery'
 import { useNow } from '@/lib/useNow'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
@@ -39,29 +44,75 @@ function activeChips(f: LotFilters, sourceName: (id: string) => string) {
   return chips
 }
 
+function queryString(filters: LotFilters, page: number): string {
+  const p = serializeFilters(filters)
+  if (page > 1) p.set('pagina', String(page))
+  return p.toString()
+}
+
+const searchKey = (filters: LotFilters, page: number) => `search:${queryString(filters, page)}:${PAGE_SIZE}`
+
 export default function SearchPage() {
   useDocumentTitle('Busca de imóveis')
   const [params, setParams] = useSearchParams()
   const now = useNow()
   const sortId = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const resultsRef = useRef<HTMLElement>(null)
 
-  const sources = listActiveSources()
-  const cities = useMemo(() => listCities(), [])
-  const filters = useMemo(
-    () => parseFilters(params, sources.map((s) => s.id), cities),
-    [params, sources, cities],
+  const { data: options } = useQuery('filter-options', (signal) => repository.getFilterOptions(signal), { ttlMs: 300_000 })
+  const cities = useMemo(() => options?.cities ?? [], [options])
+  const sources = useMemo(() => options?.sources ?? [], [options])
+
+  const urlFilters = useMemo(() => parseFilters(params), [params])
+  // Fonte que não existe (link antigo ou digitado) é ignorada assim que a lista chega.
+  const filters = useMemo<LotFilters>(
+    () => (options ? { ...urlFilters, sources: urlFilters.sources.filter((id) => sources.some((s) => s.id === id)) } : urlFilters),
+    [urlFilters, options, sources],
   )
-  const results = useMemo(() => searchLots(filters, now), [filters, now])
+  const page = parsePage(params)
+
+  const fetchPage = (f: LotFilters, p: number) => (signal: AbortSignal) => repository.searchLots(f, p, PAGE_SIZE, signal)
+  const { data, error, stale, reload } = useQuery(searchKey(filters, page), fetchPage(filters, page), { keepPrevious: true })
+
+  // Link para uma página que não existe mais (menos resultados): vai para a última.
+  useEffect(() => {
+    if (data && !stale && data.total > 0 && page > data.pageCount) {
+      setParams(new URLSearchParams(queryString(filters, data.pageCount)), { replace: true })
+    }
+  }, [data, stale, page, filters, setParams])
+
+  // Próxima página carregada em segundo plano: o clique em "Próxima" fica instantâneo.
+  useEffect(() => {
+    if (!data || stale || page >= data.pageCount) return
+    const t = window.setTimeout(() => prefetch(searchKey(filters, page + 1), fetchPage(filters, page + 1)), 400)
+    return () => window.clearTimeout(t)
+  }, [data, stale, page, filters])
+
+  // Trocou de página: volta ao topo da lista (não da página inteira).
+  const firstPage = useRef(page)
+  useEffect(() => {
+    if (firstPage.current === page) return
+    firstPage.current = page
+    const top = resultsRef.current?.getBoundingClientRect().top
+    if (top !== undefined && top < 0) {
+      window.scrollBy({ top: top - 96, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    }
+  }, [page])
+
   const activeCount = countActiveFilters(filters)
   const sourceName = (id: string) => sources.find((s) => s.id === id)?.name ?? id
   const chips = activeChips(filters, sourceName)
 
+  // Mudar um filtro volta para a página 1.
   const update = (next: LotFilters) => setParams(serializeFilters(next), { replace: true, preventScrollReset: true })
   const clear = () => update({ ...DEFAULT_FILTERS, sort: filters.sort })
 
   const heading = filters.city ? `Imóveis em leilão em ${filters.city}` : 'Imóveis em leilão no Paraná'
-  const countLabel = `${results.length} ${results.length === 1 ? 'imóvel' : 'imóveis'}`
+  const total = data?.total
+  const countLabel = total === undefined ? 'Buscando…' : `${formatInt(total)} ${total === 1 ? 'imóvel' : 'imóveis'}`
+  const from = data && data.total > 0 ? (data.page - 1) * data.pageSize + 1 : 0
+  const to = data ? Math.min(data.page * data.pageSize, data.total) : 0
 
   return (
     <div className="wrap pt-[calc(var(--nav-h)+40px)] pb-24 lg:pt-[calc(var(--nav-h)+56px)]">
@@ -69,7 +120,12 @@ export default function SearchPage() {
         <div>
           <h1 className="text-[clamp(28px,3.2vw,42px)] leading-tight font-medium tracking-[-0.015em]">{heading}</h1>
           <p className="mt-2 text-[15px] text-warm-gray" aria-live="polite">
-            <span className="tnum font-medium text-ivory">{countLabel}</span> abertos, com preço na praça vigente
+            <span className="tnum font-medium text-ivory">{countLabel}</span>
+            {total !== undefined && total > 0 && (
+              <span className="tnum">
+                {' '}abertos · mostrando {from}–{to}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -126,15 +182,35 @@ export default function SearchPage() {
           </div>
         </aside>
 
-        <section className="min-w-0 lg:col-span-9" aria-label="Resultados">
-          {results.length > 0 ? (
-            <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-3">
-              {results.map((v) => (
-                <li key={v.lot.id} className="flex flex-col [&>article]:flex-1">
-                  <LotCard view={v} now={now} headingLevel="h2" />
-                </li>
-              ))}
-            </ul>
+        <section ref={resultsRef} className="min-w-0 scroll-mt-28 lg:col-span-9" aria-label="Resultados" aria-busy={stale || !data}>
+          {error && !data ? (
+            <LoadError message={error.message} onRetry={reload} />
+          ) : !data ? (
+            <LotGridSkeleton count={6} className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-3" />
+          ) : data.items.length > 0 ? (
+            <>
+              {error && <LoadError className="mb-6" message={error.message} onRetry={reload} />}
+              <ul
+                className={`grid grid-cols-1 gap-6 transition-opacity duration-200 md:grid-cols-2 2xl:grid-cols-3 ${
+                  stale ? 'pointer-events-none opacity-50' : ''
+                }`}
+              >
+                {data.items.map((v) => (
+                  <li key={v.lot.id} className="flex flex-col [&>article]:flex-1">
+                    <LotCard view={v} now={now} headingLevel="h2" />
+                  </li>
+                ))}
+              </ul>
+              <Pagination
+                page={data.page}
+                pageCount={data.pageCount}
+                hrefFor={(p) => {
+                  const qs = queryString(filters, p)
+                  return qs ? `/busca?${qs}` : '/busca'
+                }}
+                onIntent={(p) => prefetch(searchKey(filters, p), fetchPage(filters, p))}
+              />
+            </>
           ) : (
             <div className="flex flex-col items-start rounded-md border border-dashed border-line px-8 py-16 md:items-center md:text-center">
               <SearchX size={36} strokeWidth={1.25} className="text-gold" aria-hidden="true" />
@@ -175,7 +251,7 @@ export default function SearchPage() {
           <div className="flex gap-3 border-t border-line px-5 py-4">
             <button type="button" className="btn btn-secondary flex-1" onClick={clear}>Limpar</button>
             <button type="button" className="btn btn-primary flex-[2]" onClick={() => dialogRef.current?.close()}>
-              Ver {countLabel}
+              {total === undefined ? 'Ver resultados' : `Ver ${countLabel}`}
             </button>
           </div>
         </div>

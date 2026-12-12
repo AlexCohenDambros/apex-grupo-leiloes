@@ -1,13 +1,12 @@
 import { useId, type ReactNode } from 'react'
 import { MODALITIES, PROPERTY_TYPES, type LotFilters } from '@/lib/filters'
 import { modalityLabel, propertyTypeLabel } from '@/lib/format'
-import type { Source } from '@/data/types'
 import { DISCOUNT_STEPS, PRICE_STEPS, ROUND_WINDOWS, priceStepLabel } from './options'
 
 interface Props {
   filters: LotFilters
   cities: string[]
-  sources: Source[]
+  sources: { id: string; name: string }[]
   onChange: (next: LotFilters) => void
 }
 

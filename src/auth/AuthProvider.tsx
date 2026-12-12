@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AuthContext, type AuthContextValue } from './context'
 import { authBackend as api } from './backend'
 import type { SessionUser } from './types'
+import { clearQueryCache } from '@/lib/useQuery'
 
 interface State {
   loading: boolean
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetPassword: api.resetPassword,
       signOut: async () => {
         await api.signOut()
+        clearQueryCache()
         set(null)
       },
     }

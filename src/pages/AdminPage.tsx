@@ -1,5 +1,8 @@
 import { CircleCheck, CirclePause, TriangleAlert } from 'lucide-react'
-import { listSources } from '@/data/repository'
+import { repository } from '@/data/repository'
+import { useQuery } from '@/lib/useQuery'
+import { PageSkeleton } from '@/components/ui/PageSkeleton'
+import { LoadError } from '@/components/ui/LoadError'
 import type { Source } from '@/data/types'
 import { formatDateTime, formatInt } from '@/lib/format'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -21,7 +24,16 @@ const PARSE_ERROR_LIMIT = 0.05
 
 export default function AdminPage() {
   useDocumentTitle('Fontes e coleta')
-  const sources = listSources()
+  const { data, error, reload } = useQuery('source-health', (signal) => repository.getSourceHealth(signal), { ttlMs: 60_000 })
+  if (error && !data) {
+    return (
+      <div className="wrap pt-[calc(var(--nav-h)+48px)] pb-24">
+        <LoadError message={error.message} onRetry={reload} />
+      </div>
+    )
+  }
+  if (!data) return <PageSkeleton />
+  const sources = data
   const active = sources.filter((s) => s.active)
   const totals = active.reduce(
     (acc, s) => ({
@@ -108,7 +120,7 @@ export default function AdminPage() {
                   <td className="px-5 py-4 text-ivory/85">
                     {permission[s.termsStatus]} / {permission[s.robotsStatus]}
                   </td>
-                  <td className="tnum px-5 py-4 text-ivory/85">{s.active ? formatDateTime(s.lastSuccessAt) : 'Não ativada'}</td>
+                  <td className="tnum px-5 py-4 text-ivory/85">{s.active && s.lastSuccessAt ? formatDateTime(s.lastSuccessAt) : 'Não ativada'}</td>
                   <td className="tnum px-5 py-4 text-right">{formatInt(s.lastRun.read)}</td>
                   <td className="tnum px-5 py-4 text-right">{formatInt(s.lastRun.added)}</td>
                   <td className={`tnum px-5 py-4 text-right ${overLimit ? 'font-semibold text-amber' : ''}`}>

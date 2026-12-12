@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeRound, currentPrice, discount, pricePerM2 } from './pricing'
+import { activeRound, currentPrice, discount, pricePerM2, roundState, roundValidUntil } from './pricing'
 import type { Lot } from '@/data/types'
 
 const now = new Date('2026-11-15T12:00:00-03:00')
@@ -44,9 +44,36 @@ describe('currentPrice', () => {
     const p = currentPrice(lot({ directSalePrice: 120000 }), now)
     expect(p).toMatchObject({ value: 120000, basis: 'venda-direta' })
   })
-  it('sem praça futura e sem lance não há preço', () => {
+  it('com todas as praças passadas, usa o mínimo da última como referência', () => {
     const p = currentPrice(lot({ rounds: [r1] }), now)
-    expect(p.value).toBeNull()
+    expect(p).toMatchObject({ value: 500000, basis: 'praca-encerrada' })
+    expect(p.round?.number).toBe(1)
+  })
+  it('sem praça, sem lance e sem venda direta não há preço', () => {
+    expect(currentPrice(lot({}), now)).toMatchObject({ value: null, basis: 'sem-preco' })
+  })
+})
+
+describe('roundValidUntil', () => {
+  it('a praça vale até a meia-noite de Brasília do dia em que acontece', () => {
+    expect(roundValidUntil('2026-11-20T10:00:00-03:00').toISOString()).toBe('2026-11-21T03:00:00.000Z')
+    // 23h em Brasília já é dia seguinte em UTC, mas a praça é do dia 20.
+    expect(roundValidUntil('2026-11-20T23:30:00-03:00').toISOString()).toBe('2026-11-21T03:00:00.000Z')
+  })
+})
+
+describe('roundState', () => {
+  const today = { number: 1 as const, startsAt: '2026-11-15T10:00:00-03:00', minimumValue: 400000 }
+  it('agendada antes do horário, em andamento depois, até o fim do dia', () => {
+    expect(roundState(lot({ rounds: [today] }), new Date('2026-11-15T09:00:00-03:00'))).toBe('agendada')
+    expect(roundState(lot({ rounds: [today] }), new Date('2026-11-15T10:30:00-03:00'))).toBe('em-andamento')
+    expect(roundState(lot({ rounds: [today] }), new Date('2026-11-15T23:59:00-03:00'))).toBe('em-andamento')
+  })
+  it('encerrada quando todas as praças passaram', () => {
+    expect(roundState(lot({ rounds: [today] }), new Date('2026-11-16T00:01:00-03:00'))).toBe('encerrada')
+  })
+  it('venda direta não tem situação de praça', () => {
+    expect(roundState(lot({ directSalePrice: 1 }), now)).toBeNull()
   })
 })
 

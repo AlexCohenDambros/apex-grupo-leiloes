@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_FILTERS, parseFilters, serializeFilters } from './filters'
-
-const sources = ['caixa', 'mega']
-const cities = ['Curitiba', 'Londrina']
+import { DEFAULT_FILTERS, parsePage, parseFilters, serializeFilters } from './filters'
 
 describe('parseFilters', () => {
-  it('aceita só valores conhecidos e descarta o resto', () => {
+  it('aceita só valores válidos e descarta o resto', () => {
     const f = parseFilters(
-      new URLSearchParams('cidade=<script>&tipo=casa,xss,terreno&fonte=caixa,evil&ordem=drop&modalidade=judicial'),
-      sources,
-      cities,
+      new URLSearchParams('cidade=<script>&tipo=casa,xss,terreno,casa&fonte=caixa,ev!l,MEGA&ordem=drop&modalidade=judicial'),
     )
     expect(f.city).toBeNull()
     expect(f.types).toEqual(['casa', 'terreno'])
@@ -19,7 +14,7 @@ describe('parseFilters', () => {
   })
 
   it('rejeita números negativos, inválidos ou fora do limite', () => {
-    const f = parseFilters(new URLSearchParams('min=-5&max=abc&desconto=500&praca=7'), sources, cities)
+    const f = parseFilters(new URLSearchParams('min=-5&max=abc&desconto=500&praca=7'))
     expect(f.priceMin).toBeNull()
     expect(f.priceMax).toBeNull()
     expect(f.minDiscount).toBeNull()
@@ -27,7 +22,33 @@ describe('parseFilters', () => {
   })
 
   it('converte o desconto de porcentagem para fração', () => {
-    expect(parseFilters(new URLSearchParams('desconto=30'), sources, cities).minDiscount).toBeCloseTo(0.3)
+    expect(parseFilters(new URLSearchParams('desconto=30')).minDiscount).toBeCloseTo(0.3)
+  })
+})
+
+describe('cidade pelo formato', () => {
+  it('aceita nomes com acento, espaço, hífen e apóstrofo', () => {
+    for (const c of ['São José dos Pinhais', 'Foz do Iguaçu', "Pérola d'Oeste", 'Guaíra']) {
+      expect(parseFilters(new URLSearchParams({ cidade: c })).city).toBe(c)
+    }
+  })
+  it('recusa símbolos, números e textos longos', () => {
+    for (const c of ["Curitiba'; drop table lots;--", 'Cidade1', 'A', 'x'.repeat(90)]) {
+      expect(parseFilters(new URLSearchParams({ cidade: c })).city).toBeNull()
+    }
+  })
+})
+
+describe('parsePage', () => {
+  it('aceita inteiros de 1 a 1000', () => {
+    expect(parsePage(new URLSearchParams('pagina=3'))).toBe(3)
+    expect(parsePage(new URLSearchParams('pagina=1000'))).toBe(1000)
+  })
+  it('qualquer outra coisa vira 1', () => {
+    for (const v of ['0', '-2', '2.5', 'abc', '1001', '99999', '']) {
+      expect(parsePage(new URLSearchParams({ pagina: v }))).toBe(1)
+    }
+    expect(parsePage(new URLSearchParams())).toBe(1)
   })
 })
 
@@ -43,7 +64,7 @@ describe('serializeFilters', () => {
       sources: ['mega'],
       sort: 'desconto-desc' as const,
     }
-    expect(parseFilters(serializeFilters(f), sources, cities)).toEqual(f)
+    expect(parseFilters(serializeFilters(f))).toEqual(f)
   })
 
   it('não grava os valores padrão na URL', () => {

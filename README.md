@@ -7,7 +7,7 @@ O plano completo do produto está em [Apex Leilões — Plano da Ferramenta de A
 ## Etapa atual: protótipo visual estático
 
 - Roda só em `localhost`. Não tem banco, coleta nem contas em serviços externos.
-- **Contas no Supabase.** Com o `.env` configurado, login, cadastro, confirmação de e-mail, ativação por código e recuperação de senha usam o Supabase Auth de verdade (veja [Supabase](#supabase)). Os imóveis continuam fictícios.
+- **Contas e imóveis no Supabase.** Com o `.env` configurado, login, cadastro, ativação por código e os imóveis vêm do banco (veja [Supabase](#supabase)). Os imóveis do banco, por enquanto, são os mesmos fictícios da demonstração, carregados pelo seed.
 - **Modo simulado.** Sem `.env`, ou com `VITE_AUTH_MODE=mock`, a conta é simulada no navegador: qualquer e-mail e senha entram e qualquer código com 8+ letras e números ativa (`MM…` simula o Mastermind). Serve para testes automáticos e demonstrações offline.
 - **Todos os imóveis, números e status das fontes são fictícios.** Ruas e bairros são reais (sem número), mas valores, datas e lotes são inventados. A interface avisa isso no cabeçalho, no rodapé e na página de cada imóvel.
 - As datas das praças são relativas ao dia em que o protótipo é aberto, então contagens regressivas e "praças da semana" continuam fazendo sentido com o passar do tempo.
@@ -29,6 +29,8 @@ npm run dev        # http://localhost:5173
 | `npm test` | Testes unitários (Vitest) |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript sem gerar arquivos |
+| `npm run test:db` | Roda as migrações e o seed num Postgres local (PGlite) e testa segurança, regras de preço, busca paginada e desempenho |
+| `npm run db:seed` | Gera de novo `supabase/seed/demo_lots.sql` a partir dos dados fictícios de `src/data/` |
 
 ## Supabase
 
@@ -47,7 +49,22 @@ npm run dev        # http://localhost:5173
 
 Para gerar códigos de teste, rode no SQL Editor: `select * from public.generate_access_codes('professional', 3);`. O código aparece só nessa resposta. Com e-mail (`generate_access_codes('mastermind', 1, 'aluno@exemplo.com')`), ele só ativa a conta criada com aquele e-mail.
 
-**3. Autenticação no painel.**
+**3. Imóveis.** Depois do passo 2, rode [supabase/migrations/20261211000000_lots.sql](supabase/migrations/20261211000000_lots.sql) e, para ter os imóveis de demonstração, [supabase/seed/demo_lots.sql](supabase/seed/demo_lots.sql) (pode rodar de novo; para apagar: `delete from public.lots where content_hash = 'demo';`).
+
+| Objeto | Para quê |
+| --- | --- |
+| `sources`, `crawl_runs` | Catálogo de fontes e histórico das coletas |
+| `lots` | Anúncio normalizado. Preço vigente, desconto, próxima praça e preço por m² ficam gravados e indexados, calculados por gatilho com a mesma regra de [src/lib/pricing.ts](src/lib/pricing.ts) |
+| `lot_rounds`, `lot_documents`, `lot_links`, `lot_history` | Praças, edital e matrícula, outras fontes do mesmo imóvel e histórico de preço e status |
+| `clicks` | Cliques em "Ver no leiloeiro", sem IP |
+| `search_lots(...)` | Busca paginada para alunos ativos: filtra, ordena e devolve só uma página (12 por padrão, até 48) com o total |
+| `get_lot(slug)` | Página do imóvel, com documentos, histórico e outras fontes |
+| `get_lot_stats()`, `get_showcase_lots(n)` | Únicas liberadas para visitantes: números agregados e 3 exemplos sem link do lote |
+| `upsert_lot(json)` | Escrita pelo sistema de coleta: cria ou atualiza pelo par (fonte, id externo), troca praças e documentos e grava o histórico de preço e status |
+
+O navegador não lê nenhuma tabela de lotes, só chama as funções. Quando uma praça passa, o preço do lote é recalculado na busca seguinte (só os lotes vencidos) e, se a extensão pg_cron estiver ligada, também de hora em hora. O sistema de coleta usa o papel `apex_worker` (crie um login que herde dele, só no servidor) ou a chave secreta num servidor, nunca no navegador.
+
+**4. Autenticação no painel.**
 - Authentication → URL Configuration: *Site URL* `http://localhost:5173` e, em *Redirect URLs*, `http://localhost:5173/**` (depois, o domínio de produção).
 - Authentication → Sign In / Providers → Email: deixe **Confirm email** ligado e, em *Password requirements*, mínimo de 8 caracteres com minúsculas, maiúsculas, números e símbolos (as mesmas regras do site).
 - O envio de e-mail padrão do Supabase tem limite baixo por hora e serve só para testes. Antes de abrir para alunos, configure um SMTP próprio em Authentication → Emails.
@@ -91,8 +108,10 @@ React 19, Vite 8, TypeScript (strict), React Router 7, Tailwind CSS 4, Lucide e 
 ```
 src/
 ├── auth/            # contrato (types.ts), Supabase (supabaseAuth.ts), simulação (mockAuth.ts), guards
-supabase/migrations/ # SQL do banco: perfis, códigos de acesso e funções
-├── data/            # tipos de domínio, dados fictícios, conteúdo do curso e repository.ts
+supabase/migrations/ # SQL do banco: perfis, códigos de acesso, lotes e funções
+supabase/seed/       # imóveis fictícios de demonstração (gerado por npm run db:seed)
+scripts/db/          # validação do banco em Postgres local (npm run test:db) e gerador do seed
+├── data/            # tipos, dados fictícios, conteúdo do curso e repository.ts (Supabase ou simulação)
 ├── lib/             # regras puras: preço vigente, desconto, filtros, formatação e validação de formulários
 ├── components/
 │   ├── auth/        # campos, barra de força da senha, etapas do cadastro, confirmação de saída
@@ -106,7 +125,9 @@ supabase/migrations/ # SQL do banco: perfis, códigos de acesso e funções
 
 ## Decisões
 
-- **Camada de dados isolada.** As telas leem dados só por [src/data/repository.ts](src/data/repository.ts). Na fase 1 esse arquivo passa a consultar a view `public_lots` do Supabase, mantendo as mesmas funções, e as telas não mudam.
+- **Camada de dados isolada.** As telas leem dados só por [src/data/repository.ts](src/data/repository.ts), que escolhe o Supabase ([supabaseRepository.ts](src/data/supabaseRepository.ts)) ou a simulação ([mockRepository.ts](src/data/mockRepository.ts)). As duas seguem as mesmas regras e o `npm run test:db` confere que devolvem o mesmo resultado, campo a campo.
+- **Busca sem sobrecarga.** O banco filtra, ordena e pagina; o site recebe só os 12 imóveis da página (cerca de 9 KB) e o total, numa chamada. A lista não traz link, documentos nem histórico: isso só vem na página do imóvel. Páginas já vistas ficam 1 minuto em cache, a próxima é carregada antes do clique, e mudar um filtro cancela a busca anterior. A página fica na URL (`?pagina=2`), então dá para compartilhar e o voltar do navegador funciona.
+- **Situação da praça.** Cada card mostra se a praça está marcada (com contagem regressiva), acontecendo hoje (selo "Praça em andamento") ou encerrada (card esmaecido com cadeado, "aguardando resultado"). Encerrados ficam no fim da lista. Em todos os casos, o card e o botão "Ver no leiloeiro" continuam funcionando.
 - **Regras de negócio puras e testadas.** O preço vigente (lance atual, senão o mínimo da praça vigente, senão o valor da venda direta) e o desconto (`1 − preço / avaliação`, vazio quando não há avaliação) ficam em [src/lib/pricing.ts](src/lib/pricing.ts), com testes.
 - **Filtros vindos da URL são tratados como entrada não confiável.** Só valores de listas conhecidas são aceitos; o resto é descartado ([src/lib/filters.ts](src/lib/filters.ts)).
 - **Sem fotos de terceiros nos imóveis**, como pede o plano. No lugar entra um mapa escuro abstrato, gerado a partir do id do lote, com o ícone do tipo de imóvel. Ele não representa a localização real.

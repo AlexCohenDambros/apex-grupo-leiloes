@@ -77,7 +77,7 @@ export interface Lot {
   externalId: string
   lotUrl: string
   /** Outras fontes onde o mesmo imóvel aparece (deduplicação). */
-  alsoListedOn: { sourceId: string; url: string }[]
+  alsoListedOn: { sourceId: string; sourceName?: string; url: string }[]
   title: string
   type: PropertyType
   uf: Uf

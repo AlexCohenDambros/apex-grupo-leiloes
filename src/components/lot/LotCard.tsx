@@ -1,10 +1,11 @@
 import { Link } from 'react-router'
-import { ArrowUpRight, CalendarDays, Lock } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, Gavel, Lock } from 'lucide-react'
 import type { LotView } from '@/data/repository'
 import { formatBRL, formatDateShort, formatTime, modalityLabel, summaryLine } from '@/lib/format'
 import { countdownLabel } from '@/lib/countdown'
 import { LotVisual } from './LotVisual'
 import { LotTags } from './LotTags'
+import { RoundStateBadge } from './RoundStateBadge'
 import { priceBasisLabel } from './priceLabel'
 import { ModalityTag } from '@/components/ui/Tag'
 
@@ -19,22 +20,37 @@ interface Props {
 /**
  * Card do imóvel (seção Interface do plano). O card inteiro leva ao resumo;
  * o botão "Ver no leiloeiro" fica acima do link do card e abre a rota /ir em nova aba.
+ * Com a praça em andamento ou encerrada, o card avisa, mas os dois cliques continuam iguais.
  */
 export function LotCard({ view, now, headingLevel = 'h3', locked = false }: Props) {
-  const { lot, source, price, discount, nextRoundAt } = view
+  const { lot, source, price, discount, nextRoundAt, roundState } = view
   const Heading = headingLevel
-  const countdown = nextRoundAt ? countdownLabel(nextRoundAt, now) : null
+  const closed = roundState === 'encerrada'
+  const live = roundState === 'em-andamento'
+  const countdown = roundState === 'agendada' && nextRoundAt ? countdownLabel(nextRoundAt, now) : null
   const highDiscount = discount !== null && discount >= 0.3
   const lotHref = `/imovel/${lot.id}`
   const loginHref = `/entrar?redirect=${encodeURIComponent(lotHref)}`
+  const lastRoundAt = closed ? price.round?.startsAt : undefined
 
   return (
-    <article className="card-lift group relative flex flex-col overflow-hidden rounded-md border border-line bg-graphite">
+    <article
+      data-round-state={roundState ?? 'venda-direta'}
+      className={`card-lift group relative flex flex-col overflow-hidden rounded-md border bg-graphite ${
+        live ? 'border-amber/40' : 'border-line'
+      }`}
+    >
       <div className="relative aspect-[16/10]">
-        <LotVisual seed={lot.id} type={lot.type} rural={lot.type === 'area-rural'} className="absolute inset-0" />
-        <div className="absolute left-4 top-4">
+        <LotVisual
+          seed={lot.id}
+          type={lot.type}
+          rural={lot.type === 'area-rural'}
+          className={`absolute inset-0 transition-[filter,opacity] duration-300 ${closed ? 'opacity-60 grayscale' : ''}`}
+        />
+        <div className="absolute top-4 left-4">
           <ModalityTag>{modalityLabel[lot.modality]}</ModalityTag>
         </div>
+        <RoundStateBadge state={roundState} className="absolute top-4 right-4" />
       </div>
 
       <div className="flex flex-1 flex-col p-5">
@@ -52,8 +68,8 @@ export function LotCard({ view, now, headingLevel = 'h3', locked = false }: Prop
           </Link>
         </Heading>
 
-        <div className="mt-4 flex items-baseline gap-3">
-          <p className="tnum font-display text-[26px] leading-none font-semibold text-gold">
+        <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className={`tnum font-display text-[26px] leading-none font-semibold ${closed ? 'text-ivory/60' : 'text-gold'}`}>
             {formatBRL(price.value)}
           </p>
           <span className="text-[13px] font-medium text-ivory/80">{priceBasisLabel(price)}</span>
@@ -61,20 +77,40 @@ export function LotCard({ view, now, headingLevel = 'h3', locked = false }: Prop
         <p className="tnum mt-2 text-[14px] text-warm-gray">
           Avaliação {formatBRL(lot.appraisalValue)}
           {discount !== null && discount > 0 && (
-            <span className={highDiscount ? 'font-medium text-opportunity' : 'text-ivory/80'}>
+            <span className={highDiscount && !closed ? 'font-medium text-opportunity' : 'text-ivory/80'}>
               {' · '}
               {Math.round(discount * 100)}% abaixo
             </span>
           )}
         </p>
 
-        {nextRoundAt && (
+        {live && nextRoundAt && (
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] font-medium text-amber">
+            <Gavel size={15} strokeWidth={1.75} aria-hidden="true" />
+            <span className="tnum">Começou hoje às {formatTime(nextRoundAt.toISOString())}</span>
+            <span className="hidden font-normal text-ivory/80 sm:inline">· lances no site do leiloeiro</span>
+          </p>
+        )}
+        {roundState === 'agendada' && nextRoundAt && (
           <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ivory/85">
             <CalendarDays size={15} strokeWidth={1.5} className="text-warm-gray" aria-hidden="true" />
             <span className="tnum">
               Praça em {formatDateShort(nextRoundAt.toISOString())} às {formatTime(nextRoundAt.toISOString())}
             </span>
-            {countdown && <span className="tnum font-medium text-amber">· {countdown}</span>}
+            {countdown && (
+              <span className="tnum font-medium text-amber">
+                <span className="hidden sm:inline">· </span>
+                {countdown}
+              </span>
+            )}
+          </p>
+        )}
+        {closed && (
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-warm-gray">
+            <Lock size={14} aria-hidden="true" />
+            <span className="tnum">
+              {lastRoundAt ? `Aconteceu em ${formatDateShort(lastRoundAt)}` : 'Praças encerradas'} · aguardando resultado
+            </span>
           </p>
         )}
 

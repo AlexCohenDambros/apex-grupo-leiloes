@@ -41,6 +41,117 @@ const sourceBase: Record<Spec['source'], string> = {
   mega: 'https://www.megaleiloes.com.br/imoveis/',
 }
 
+// ---------- Lotes gerados (sempre os mesmos), para a busca ter várias páginas ----------
+
+/** Gerador pseudoaleatório com semente fixa: o mesmo conjunto em toda execução. */
+function mulberry32(seed: number) {
+  let a = seed
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const CITIES: { city: string; m2: number; districts: string[] }[] = [
+  { city: 'Curitiba', m2: 7600, districts: ['Bigorrilho', 'Rebouças', 'Capão Raso', 'Pinheirinho', 'Xaxim', 'Hauer', 'Bacacheri', 'Cajuru', 'Centro', 'Boqueirão'] },
+  { city: 'Londrina', m2: 6100, districts: ['Jardim Higienópolis', 'Cinco Conjuntos', 'Jardim Bandeirantes', 'Centro'] },
+  { city: 'Maringá', m2: 6500, districts: ['Zona 7', 'Vila Morangueira', 'Jardim Alvorada', 'Centro'] },
+  { city: 'Ponta Grossa', m2: 4300, districts: ['Nova Rússia', 'Oficinas', 'Uvaranas', 'Centro'] },
+  { city: 'Cascavel', m2: 4800, districts: ['Cancelli', 'Country', 'Centro'] },
+  { city: 'São José dos Pinhais', m2: 5200, districts: ['Cidade Jardim', 'Centro', 'Afonso Pena'] },
+  { city: 'Foz do Iguaçu', m2: 4600, districts: ['Jardim Central', 'Centro', 'Vila A'] },
+  { city: 'Colombo', m2: 3900, districts: ['Guaraituba', 'Maracanã'] },
+  { city: 'Araucária', m2: 4100, districts: ['Costeira', 'Centro'] },
+]
+const STREETS = ['Rua Paraná', 'Avenida Brasil', 'Rua Santos Dumont', 'Rua Tiradentes', 'Rua Sete de Setembro', 'Rua Rio Grande do Sul']
+const TYPES: [PropertyType, number][] = [
+  ['apartamento', 0.36], ['casa', 0.3], ['sobrado', 0.08], ['terreno', 0.12], ['sala-comercial', 0.08], ['galpao', 0.04], ['area-rural', 0.02],
+]
+const TYPE_TITLE: Record<PropertyType, string> = {
+  apartamento: 'Apartamento', casa: 'Casa', sobrado: 'Sobrado', terreno: 'Terreno',
+  'sala-comercial': 'Sala comercial', galpao: 'Galpão', 'area-rural': 'Área rural',
+}
+const HOURS = [10, 11, 13, 14, 15]
+
+function generatedSpecs(count: number): Spec[] {
+  const rnd = mulberry32(20261211)
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)] as T
+  const between = (min: number, max: number) => min + rnd() * (max - min)
+  const int = (min: number, max: number) => Math.floor(between(min, max + 1))
+  const round1000 = (v: number) => Math.round(v / 1000) * 1000
+  const counters = { caixa: 8520000, mega: 43010, nakakogue: 21300 }
+  const prefix = { caixa: 'cx', mega: 'mg', nakakogue: 'nk' } as const
+
+  const out: Spec[] = []
+  for (let i = 0; i < count; i++) {
+    const source = pick(['caixa', 'caixa', 'mega', 'mega', 'nakakogue'] as const)
+    counters[source] += int(7, 400)
+    const place = pick(CITIES)
+    const district = pick(place.districts)
+    let r = rnd()
+    const type = TYPES.find(([, w]) => (r -= w) < 0)?.[0] ?? 'casa'
+
+    const residential = type === 'apartamento' || type === 'casa' || type === 'sobrado'
+    const priv = type === 'terreno' || type === 'area-rural' ? undefined
+      : type === 'galpao' ? int(400, 1800)
+      : type === 'sala-comercial' ? int(28, 120)
+      : type === 'apartamento' ? int(42, 140) : int(70, 220)
+    const total = type === 'terreno' ? int(250, 900) : type === 'area-rural' ? int(50000, 300000)
+      : priv ? Math.round(priv * between(1.1, 2.4)) : undefined
+    const beds = residential ? int(1, 4) : undefined
+    const spots = residential || type === 'sala-comercial' ? int(0, 2) : undefined
+    const area = priv ?? total ?? 100
+    const m2 = type === 'area-rural' ? 9 : type === 'terreno' ? place.m2 * 0.35 : place.m2
+    const appraisal = round1000(area * m2 * between(0.8, 1.25))
+
+    const modality: Modality =
+      source === 'caixa' ? (rnd() < 0.55 ? 'venda-direta' : 'extrajudicial')
+      : source === 'nakakogue' ? (rnd() < 0.8 ? 'judicial' : 'extrajudicial')
+      : rnd() < 0.7 ? 'extrajudicial' : 'judicial'
+    const consignor =
+      modality === 'judicial' ? `${int(1, 6)}ª Vara Cível de ${place.city}`
+      : source === 'caixa' ? 'Caixa' : pick(['Itaú', 'Santander', 'Bradesco', 'Banco do Brasil'])
+
+    const spec: Spec = {
+      id: `${prefix[source]}-${counters[source]}`,
+      source,
+      title: beds ? `${TYPE_TITLE[type]} com ${beds} ${beds === 1 ? 'quarto' : 'quartos'}, ${district}` : `${TYPE_TITLE[type]}, ${district}`,
+      type,
+      city: place.city,
+      district,
+      street: pick(STREETS),
+      priv,
+      total,
+      beds,
+      spots,
+      modality,
+      consignor,
+      appraisal,
+      financing: source === 'caixa' || rnd() < 0.35,
+      fgts: source === 'caixa' && residential,
+      occupancy: rnd() < 0.28 ? 'ocupado' : rnd() < 0.5 ? 'desocupado' : 'nao-informado',
+      seenDaysAgo: int(0, 20),
+    }
+    if (spec.occupancy === 'ocupado') spec.risks = ['ocupado']
+    if (modality === 'judicial' && rnd() < 0.2) spec.risks = [...(spec.risks ?? []), pick(['parte-ideal', 'direitos'] as const)]
+
+    if (modality === 'venda-direta') {
+      spec.direct = round1000(appraisal * between(0.52, 0.78))
+    } else {
+      const day1 = int(-8, 20)
+      const hour = pick(HOURS)
+      const first = modality === 'judicial' ? appraisal : round1000(appraisal * between(0.92, 1.0))
+      spec.rounds = [[1, day1, hour, first], [2, day1 + 7, hour, round1000(appraisal * between(0.5, 0.66))]]
+    }
+    out.push(spec)
+  }
+  return out
+}
+
+
 const specs: Spec[] = [
   {
     id: 'mg-41872', source: 'mega', title: 'Apartamento com 3 quartos no Batel',
@@ -208,6 +319,22 @@ const specs: Spec[] = [
     appraisal: 610000, rounds: [[1, 7, 10, 610000], [2, 14, 10, 366000]], financing: true,
     occupancy: 'desocupado', seenDaysAgo: 5,
   },
+  // Exemplos fixos de situação da praça: uma acontecendo hoje e uma já encerrada.
+  {
+    id: 'mg-42415', source: 'mega', title: 'Apartamento com 2 quartos no Cristo Rei',
+    type: 'apartamento', city: 'Curitiba', district: 'Cristo Rei', street: 'Rua Itupava',
+    priv: 68, total: 84, beds: 2, spots: 1, modality: 'extrajudicial', consignor: 'Bradesco',
+    appraisal: 560000, rounds: [[1, -7, 9, 560000], [2, 0, 9, 336000]], financing: true,
+    occupancy: 'desocupado', seenDaysAgo: 10,
+  },
+  {
+    id: 'nk-21203', source: 'nakakogue', title: 'Casa com 3 quartos na Zona 2',
+    type: 'casa', city: 'Maringá', district: 'Zona 2', street: 'Rua Pioneiro Antônio Rúbio',
+    priv: 145, total: 300, beds: 3, spots: 2, modality: 'judicial', consignor: '3ª Vara Cível de Maringá',
+    appraisal: 880000, rounds: [[1, -10, 14, 880000], [2, -3, 14, 528000]], occupancy: 'ocupado',
+    risks: ['ocupado'], seenDaysAgo: 16,
+  },
+  ...generatedSpecs(40),
 ]
 
 function build(s: Spec): Lot {

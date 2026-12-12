@@ -52,6 +52,16 @@ export function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' })
 }
 
+/** "Atualizado hoje às 07:42" ou, se for de outro dia, "Atualizado em 09/12 às 07:42". */
+export function updatedLabel(iso: string | null, now: Date): string {
+  if (!iso) return 'Sem coleta ainda'
+  const day = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone: TZ })
+  const d = new Date(iso)
+  if (day(d) === day(now)) return `Atualizado hoje às ${formatTime(iso)}`
+  const date = d.toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit' })
+  return `Atualizado em ${date} às ${formatTime(iso)}`
+}
+
 export const propertyTypeLabel: Record<PropertyType, string> = {
   apartamento: 'Apartamento',
   casa: 'Casa',

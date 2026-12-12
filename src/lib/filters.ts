@@ -47,15 +47,20 @@ export const DEFAULT_FILTERS: LotFilters = {
   sort: 'preco-asc',
 }
 
+/** Cidade: letras, espaços, ponto, hífen e apóstrofo (o banco compara por igualdade, nunca monta SQL). */
+const CITY_RE = /^\p{L}[\p{L} .'’-]{1,79}$/u
+/** Identificador de fonte, como "caixa" ou "mega". */
+const SOURCE_RE = /^[a-z0-9-]{2,40}$/
+const MAX_SOURCES = 10
+
 /**
- * Lê os filtros da URL aceitando só valores conhecidos.
- * Qualquer valor fora da lista é descartado, nunca repassado adiante.
+ * Lê os filtros da URL aceitando só valores válidos.
+ * Listas fechadas (tipo, modalidade, ordem) são conferidas contra a lista; cidade e fonte,
+ * que vêm do banco, são conferidas pelo formato. O resto é descartado, nunca repassado.
  */
-export function parseFilters(params: URLSearchParams, knownSources: string[], knownCities: string[]): LotFilters {
+export function parseFilters(params: URLSearchParams): LotFilters {
   const list = <T extends string>(key: string, allowed: readonly T[]): T[] =>
-    (params.get(key) ?? '')
-      .split(',')
-      .filter((v): v is T => (allowed as readonly string[]).includes(v))
+    [...new Set((params.get(key) ?? '').split(','))].filter((v): v is T => (allowed as readonly string[]).includes(v))
 
   const num = (key: string, max: number): number | null => {
     const raw = params.get(key)
@@ -64,12 +69,13 @@ export function parseFilters(params: URLSearchParams, knownSources: string[], kn
     return Number.isFinite(n) && n >= 0 && n <= max ? n : null
   }
 
-  const city = params.get('cidade')
+  const city = params.get('cidade')?.trim() ?? ''
   const sort = params.get('ordem')
   const discountPct = num('desconto', 95)
+  const sources = [...new Set((params.get('fonte') ?? '').split(','))].filter((v) => SOURCE_RE.test(v)).slice(0, MAX_SOURCES)
 
   return {
-    city: city && knownCities.includes(city) ? city : null,
+    city: CITY_RE.test(city) ? city : null,
     types: list('tipo', PROPERTY_TYPES),
     priceMin: num('min', 1e9),
     priceMax: num('max', 1e9),
@@ -78,9 +84,19 @@ export function parseFilters(params: URLSearchParams, knownSources: string[], kn
     roundWithinDays: num('praca', 90),
     financing: params.get('financiamento') === '1',
     fgts: params.get('fgts') === '1',
-    sources: list('fonte', knownSources),
+    sources,
     sort: sort && sort in SORTS ? (sort as SortKey) : DEFAULT_FILTERS.sort,
   }
+}
+
+export const MAX_PAGE = 1000
+
+/** Página da busca (?pagina=N): inteiro de 1 a 1000; qualquer outra coisa vira 1. */
+export function parsePage(params: URLSearchParams): number {
+  const raw = params.get('pagina')
+  if (!raw || !/^\d{1,4}$/.test(raw)) return 1
+  const n = Number(raw)
+  return n >= 1 && n <= MAX_PAGE ? n : 1
 }
 
 export function serializeFilters(f: LotFilters): URLSearchParams {

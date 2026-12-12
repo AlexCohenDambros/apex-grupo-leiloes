@@ -330,6 +330,8 @@
 }
 /* Indicador "atualizado": pulsa três vezes ao carregar e para. */
 .status-ping { animation: ring 2.4s var(--ease-out-soft) 3; opacity: 0; }
+/* Praça acontecendo agora: o ponto pulsa enquanto o estado durar (é informação, não enfeite). */
+.live-ping { animation: ring 2s var(--ease-out-soft) infinite; opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -339,5 +341,5 @@
     scroll-behavior: auto !important;
   }
   .pulse-line { stroke-dasharray: none; }
-  .pin-ring, .status-ping { display: none; }
+  .pin-ring, .status-ping, .live-ping { display: none; }
 }

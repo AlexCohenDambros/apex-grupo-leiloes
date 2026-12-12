@@ -1,7 +1,10 @@
-import { useMemo } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, ArrowUpRight, CircleAlert, FileText, Info, TriangleAlert } from 'lucide-react'
-import { getLotView, getSource } from '@/data/repository'
+import { ArrowLeft, ArrowUpRight, CircleAlert, FileText, Gavel, Info, Lock, TriangleAlert } from 'lucide-react'
+import { repository } from '@/data/repository'
+import { useQuery } from '@/lib/useQuery'
+import { PageSkeleton } from '@/components/ui/PageSkeleton'
+import { LoadError } from '@/components/ui/LoadError'
+import { RoundStateBadge } from '@/components/lot/RoundStateBadge'
 import { LotVisual } from '@/components/lot/LotVisual'
 import { LotTags } from '@/components/lot/LotTags'
 import { RoundsTimeline } from '@/components/lot/RoundsTimeline'
@@ -12,6 +15,7 @@ import {
   formatBRL,
   formatDateTime,
   formatPercent,
+  formatTime,
   modalityLabel,
   propertyTypeLabel,
   riskExplanation,
@@ -30,14 +34,22 @@ export default function LotPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const now = useNow()
-  const view = useMemo(() => getLotView(id, now), [id, now])
-  useDocumentTitle(view ? `${view.lot.title}, ${view.lot.city}` : 'Imóvel não encontrado')
+  const { data: view, loading, error, reload } = useQuery(`lot:${id}`, (signal) => repository.getLot(id, signal))
+  useDocumentTitle(view ? `${view.lot.title}, ${view.lot.city}` : loading ? 'Carregando imóvel' : 'Imóvel não encontrado')
 
+  if (loading && !view) return <PageSkeleton />
+  if (error) {
+    return (
+      <div className="wrap pt-[calc(var(--nav-h)+48px)] pb-24">
+        <LoadError message={error.message} onRetry={reload} />
+      </div>
+    )
+  }
   if (!view) return <NotFoundPage />
 
-  const { lot, source, price, discount, pricePerM2, nextRoundAt } = view
+  const { lot, source, price, discount, pricePerM2, nextRoundAt, roundState } = view
   const isOpen = lot.status === 'aberto'
-  const countdown = isOpen && nextRoundAt ? countdownLabel(nextRoundAt, now) : null
+  const countdown = isOpen && roundState === 'agendada' && nextRoundAt ? countdownLabel(nextRoundAt, now) : null
   const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate('/busca'))
 
   const facts: [string, string][] = [
@@ -64,13 +76,35 @@ export default function LotPage() {
           <TriangleAlert size={20} className="mt-0.5 shrink-0 text-amber" aria-hidden="true" />
           <p>
             Este lote está <strong className="font-semibold">{statusLabel[lot.status]}</strong> desde a última coleta e já saiu da
-            busca. Os dados abaixo ficam só como histórico.
+            busca. Os dados abaixo ficam como histórico, e o link para o site do leiloeiro continua disponível.
+          </p>
+        </div>
+      )}
+
+      {isOpen && roundState === 'em-andamento' && nextRoundAt && (
+        <div role="status" className="mt-6 flex gap-3 rounded-md border border-amber/50 bg-amber/10 p-4 text-[15px]">
+          <Gavel size={20} className="mt-0.5 shrink-0 text-amber" aria-hidden="true" />
+          <p>
+            A <strong className="font-semibold">{price.round?.number ?? ''}ª praça está acontecendo agora</strong> (começou às{' '}
+            {formatTime(nextRoundAt.toISOString())}). Os lances são feitos no site de {source.name}.
+          </p>
+        </div>
+      )}
+      {isOpen && roundState === 'encerrada' && (
+        <div role="status" className="mt-6 flex gap-3 rounded-md border border-line bg-graphite p-4 text-[15px]">
+          <Lock size={20} className="mt-0.5 shrink-0 text-warm-gray" aria-hidden="true" />
+          <p>
+            As praças deste imóvel <strong className="font-semibold">já aconteceram</strong> e o resultado ainda não chegou na coleta.
+            Confira a situação no site de {source.name}.
           </p>
         </div>
       )}
 
       <header className="mt-6">
-        <ModalityTag>{modalityLabel[lot.modality]}</ModalityTag>
+        <div className="flex flex-wrap items-center gap-2">
+          <ModalityTag>{modalityLabel[lot.modality]}</ModalityTag>
+          {isOpen && <RoundStateBadge state={roundState} />}
+        </div>
         <h1 className="mt-4 text-[clamp(28px,3.4vw,44px)] leading-tight font-medium tracking-[-0.015em]">{lot.title}</h1>
         <p className="mt-2 text-[16px] text-warm-gray">
           {lot.street} · {lot.district}, {lot.city}/{lot.uf}
@@ -154,7 +188,7 @@ export default function LotPage() {
               </li>
               {lot.alsoListedOn.map((a) => (
                 <li key={a.sourceId} className="flex items-center justify-between gap-4 py-4">
-                  <span className="font-medium">{getSource(a.sourceId)?.name ?? a.sourceId}</span>
+                  <span className="font-medium">{a.sourceName ?? a.sourceId}</span>
                   <span className="text-[13px] text-warm-gray">mesmo imóvel, link secundário</span>
                 </li>
               ))}
@@ -197,7 +231,7 @@ export default function LotPage() {
 
             {lot.rounds.length > 0 && (
               <div className="mt-6 border-t border-line pt-6">
-                <RoundsTimeline rounds={lot.rounds} active={isOpen ? price.round : null} now={now} />
+                <RoundsTimeline rounds={lot.rounds} active={isOpen && roundState !== 'encerrada' ? price.round : null} now={now} />
               </div>
             )}
 
@@ -207,19 +241,18 @@ export default function LotPage() {
               </p>
             )}
 
-            {isOpen ? (
-              <a
-                href={`/ir/${lot.id}`}
-                target="_blank"
-                rel="noopener"
-                className="btn btn-primary btn-lg mt-6 w-full"
-              >
-                Ver no leiloeiro
-                <ArrowUpRight size={18} aria-hidden="true" />
-                <span className="sr-only">(abre em nova aba)</span>
-              </a>
-            ) : (
-              <Link to="/busca" className="btn btn-secondary btn-lg mt-6 w-full">
+            <a
+              href={`/ir/${lot.id}`}
+              target="_blank"
+              rel="noopener"
+              className={`btn btn-lg mt-6 w-full ${isOpen && roundState !== 'encerrada' ? 'btn-primary' : 'btn-secondary'}`}
+            >
+              Ver no leiloeiro
+              <ArrowUpRight size={18} aria-hidden="true" />
+              <span className="sr-only">(abre em nova aba)</span>
+            </a>
+            {!isOpen && (
+              <Link to="/busca" className="link-draw mt-4 block text-center text-[14px] font-medium text-gold">
                 Ver imóveis abertos
               </Link>
             )}

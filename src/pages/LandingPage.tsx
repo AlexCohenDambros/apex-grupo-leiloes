@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { Link } from 'react-router'
 import {
   ArrowDown,
@@ -17,9 +16,10 @@ import {
 } from 'lucide-react'
 import { Screen } from '@/components/layout/Screen'
 import { LotCard } from '@/components/lot/LotCard'
-import { getHomeStats, searchLots } from '@/data/repository'
+import { repository } from '@/data/repository'
+import { useQuery } from '@/lib/useQuery'
+import { LotGridSkeleton } from '@/components/lot/LotGridSkeleton'
 import { ACADEMY, ACCESS_STEPS, PAIN_POINTS, PLAN_FEATURES, PLANS, STAGES, type PlanId } from '@/data/academy'
-import { DEFAULT_FILTERS } from '@/lib/filters'
 import { formatTime } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -44,11 +44,9 @@ export default function LandingPage() {
   useDocumentTitle('')
   const { status } = useAuth()
   const now = useNow()
-  const stats = useMemo(() => getHomeStats(now), [now])
-  const examples = useMemo(
-    () => searchLots({ ...DEFAULT_FILTERS, sort: 'desconto-desc' }, now).slice(0, 3),
-    [now],
-  )
+  // Funções liberadas para visitantes: só números agregados e 3 exemplos sem link do lote.
+  const { data: stats } = useQuery('public-stats', (signal) => repository.getStats(signal), { ttlMs: 120_000 })
+  const { data: examples } = useQuery('showcase', (signal) => repository.getShowcase(3, signal), { ttlMs: 120_000 })
   const pending = status === 'pending'
   const primaryCta = pending
     ? { to: '/ativar', label: 'Ativar minha conta' }
@@ -113,15 +111,15 @@ export default function LandingPage() {
           <dl className="mt-auto grid grid-cols-3 gap-4 border-t border-white/10 pt-6 sm:max-w-[720px]">
             <div>
               <dt className="text-[13px] text-warm-gray">Imóveis abertos</dt>
-              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats.activeLots}</dd>
+              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats ? stats.activeLots : '—'}</dd>
             </div>
             <div>
               <dt className="text-[13px] text-warm-gray">Cidades do PR</dt>
-              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats.cities.length}</dd>
+              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats ? stats.cities.length : '—'}</dd>
             </div>
             <div>
-              <dt className="text-[13px] text-warm-gray">Atualizado hoje</dt>
-              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{formatTime(stats.lastUpdateAt)}</dd>
+              <dt className="text-[13px] text-warm-gray">Última atualização</dt>
+              <dd className="tnum mt-1 font-display text-[clamp(22px,2.4vw,30px)] font-medium text-apex-white">{stats?.lastUpdateAt ? formatTime(stats.lastUpdateAt) : '—'}</dd>
             </div>
           </dl>
         </div>
@@ -137,11 +135,15 @@ export default function LandingPage() {
             </h2>
           </div>
         </div>
-        <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {examples.map((v) => (
-            <LotCard key={v.lot.id} view={v} now={now} locked />
-          ))}
-        </div>
+        {examples ? (
+          <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {examples.map((v) => (
+              <LotCard key={v.lot.id} view={v} now={now} locked />
+            ))}
+          </div>
+        ) : (
+          <LotGridSkeleton count={3} className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3" />
+        )}
         <div className="mt-8 flex flex-col gap-4 rounded-md border border-line bg-graphite px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-start gap-3 text-[15px] text-ivory/85">
             <Lock size={18} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
