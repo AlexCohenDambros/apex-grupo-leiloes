@@ -70,6 +70,7 @@ export const propertyTypeLabel: Record<PropertyType, string> = {
   'sala-comercial': 'Sala comercial',
   galpao: 'Galpão',
   'area-rural': 'Área rural',
+  outro: 'Outro',
 }
 
 export const modalityLabel: Record<Modality, string> = {

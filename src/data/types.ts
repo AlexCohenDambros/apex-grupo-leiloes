@@ -15,6 +15,8 @@ export type PropertyType =
   | 'sala-comercial'
   | 'galpao'
   | 'area-rural'
+  /** Fora dos 7 tipos (loja, prédio, vaga de garagem...). Migração 20261218000000_lots_type_outro.sql. */
+  | 'outro'
 
 /** Modalidade padronizada a partir do que cada fonte publica. */
 export type Modality = 'judicial' | 'extrajudicial' | 'venda-direta' | 'licitacao-aberta'

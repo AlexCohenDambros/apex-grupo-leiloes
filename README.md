@@ -96,7 +96,7 @@ Quem entra continua conectado entre visitas, até clicar em **Sair da conta** e 
 | `/termos`, `/privacidade` | Minutas dos Termos de Uso e da Política de Privacidade (LGPD), para revisão jurídica | Todos |
 | `/busca` | Busca com filtros (cidade, tipo, preço, desconto, data da praça, modalidade, pagamento, fonte) e ordenação. Os filtros ficam na URL, então uma busca pode ser compartilhada | Aluno ativo |
 | `/imovel/:id` | Resumo do imóvel: dados, pontos de atenção, documentos, fontes, histórico, praças e botão "Ver no leiloeiro" | Aluno ativo |
-| `/ir/:id` | Saída para o leiloeiro. Na versão final, registra o clique e redireciona; no protótipo, mostra o que aconteceria | Aluno ativo |
+| `/ir/:id` | Saída para o leiloeiro em página própria: a mesma tela do popup "Ver no leiloeiro" (registra o clique e mostra o link do lote gravado no banco). Usada no Ctrl+clique e na volta do login; o clique comum abre o popup na mesma página | Aluno ativo |
 | `/fontes` | Painel interno de saúde das fontes e da coleta | Aluno ativo |
 
 ## Stack

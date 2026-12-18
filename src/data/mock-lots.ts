@@ -72,7 +72,7 @@ const TYPES: [PropertyType, number][] = [
 ]
 const TYPE_TITLE: Record<PropertyType, string> = {
   apartamento: 'Apartamento', casa: 'Casa', sobrado: 'Sobrado', terreno: 'Terreno',
-  'sala-comercial': 'Sala comercial', galpao: 'Galpão', 'area-rural': 'Área rural',
+  'sala-comercial': 'Sala comercial', galpao: 'Galpão', 'area-rural': 'Área rural', outro: 'Imóvel',
 }
 const HOURS = [10, 11, 13, 14, 15]
 

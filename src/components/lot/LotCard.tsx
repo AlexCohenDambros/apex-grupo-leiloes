@@ -6,6 +6,7 @@ import { countdownLabel } from '@/lib/countdown'
 import { LotVisual } from './LotVisual'
 import { LotTags } from './LotTags'
 import { RoundStateBadge } from './RoundStateBadge'
+import { AuctioneerExitLink } from './AuctioneerExit'
 import { priceBasisLabel } from './priceLabel'
 import { ModalityTag } from '@/components/ui/Tag'
 
@@ -19,7 +20,7 @@ interface Props {
 
 /**
  * Card do imóvel (seção Interface do plano). O card inteiro leva ao resumo;
- * o botão "Ver no leiloeiro" fica acima do link do card e abre a rota /ir em nova aba.
+ * o botão "Ver no leiloeiro" fica acima do link do card e abre o popup de saída para o leiloeiro.
  * Com a praça em andamento ou encerrada, o card avisa, mas os dois cliques continuam iguais.
  */
 export function LotCard({ view, now, headingLevel = 'h3', locked = false }: Props) {
@@ -131,16 +132,15 @@ export function LotCard({ view, now, headingLevel = 'h3', locked = false }: Prop
                 Entrar para ver
               </Link>
             ) : (
-              <a
-                href={`/ir/${lot.id}`}
-                target="_blank"
-                rel="noopener"
+              <AuctioneerExitLink
+                lotId={lot.id}
+                backLabel="Voltar"
                 className="btn btn-secondary btn-sm relative z-10"
-                aria-label={`Ver no leiloeiro: ${lot.district}, ${lot.city} (abre em nova aba)`}
+                aria-label={`Ver no leiloeiro: ${lot.district}, ${lot.city}`}
               >
                 Ver no leiloeiro
                 <ArrowUpRight size={15} aria-hidden="true" />
-              </a>
+              </AuctioneerExitLink>
             )}
           </div>
         </div>

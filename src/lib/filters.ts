@@ -1,9 +1,17 @@
 import type { Modality, PropertyType } from '@/data/types'
 
 export const PROPERTY_TYPES: PropertyType[] = [
-  'apartamento', 'casa', 'sobrado', 'terreno', 'sala-comercial', 'galpao', 'area-rural',
+  'apartamento', 'casa', 'sobrado', 'terreno', 'sala-comercial', 'galpao', 'area-rural', 'outro',
 ]
 export const MODALITIES: Modality[] = ['judicial', 'extrajudicial', 'venda-direta', 'licitacao-aberta']
+
+/**
+ * Tipo vindo do banco. Um valor que o site ainda não conhece (o banco ganhou um tipo novo
+ * antes do site) vira 'outro', em vez de quebrar a tela que procura rótulo e ícone.
+ */
+export function toPropertyType(value: unknown): PropertyType {
+  return PROPERTY_TYPES.find((t) => t === value) ?? 'outro'
+}
 
 export const SORTS = {
   'preco-asc': 'Menor preço',

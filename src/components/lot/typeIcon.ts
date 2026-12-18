@@ -1,4 +1,4 @@
-import { Briefcase, Building, Building2, House, LandPlot, Trees, Warehouse, type LucideIcon } from 'lucide-react'
+import { Briefcase, Building, Building2, House, LandPlot, MapPin, Trees, Warehouse, type LucideIcon } from 'lucide-react'
 import type { PropertyType } from '@/data/types'
 
 export const typeIcon: Record<PropertyType, LucideIcon> = {
@@ -9,4 +9,5 @@ export const typeIcon: Record<PropertyType, LucideIcon> = {
   'sala-comercial': Briefcase,
   galpao: Warehouse,
   'area-rural': Trees,
+  outro: MapPin,
 }

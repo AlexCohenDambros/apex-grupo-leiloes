@@ -1,7 +1,7 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import type { Lot, LotRound, Source } from './types'
 import type { CurrentPrice, RoundState } from '@/lib/pricing'
-import type { LotFilters } from '@/lib/filters'
+import { toPropertyType, type LotFilters } from '@/lib/filters'
 import {
   DataError,
   PAGE_SIZE,
@@ -19,7 +19,7 @@ interface LotJson {
   source_name: string
   external_id: string
   title: string
-  type: Lot['type']
+  type: string
   uf: Lot['uf']
   city: string
   district: string
@@ -67,7 +67,7 @@ function toView(j: LotJson): LotView {
     lotUrl: j.lot_url ?? '',
     alsoListedOn: (j.also_listed ?? []).map((a) => ({ sourceId: a.source_id, sourceName: a.source_name, url: a.url })),
     title: j.title,
-    type: j.type,
+    type: toPropertyType(j.type),
     uf: j.uf,
     city: j.city,
     district: j.district,
