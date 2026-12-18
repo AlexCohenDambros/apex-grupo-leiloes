@@ -27,6 +27,7 @@ await db.exec(`
 `)
 await db.exec(read('supabase/migrations/20261129000000_profiles_access_codes.sql'))
 await db.exec(read('supabase/migrations/20261211000000_lots.sql'))
+await db.exec(read('supabase/migrations/20261218000000_lots_type_outro.sql'))
 await db.exec(read('supabase/seed/demo_lots.sql'))
 const uid = (await db.query(`insert into auth.users (email, raw_user_meta_data) values ('a@exemplo.com', '{"first_name":"Ana","last_name":"Souza","birth_date":"1990-01-01","terms_version":"v1"}') returning id`)).rows[0].id
 await db.query(`update public.profiles set status = 'active', plan = 'professional' where id = $1`, [uid])

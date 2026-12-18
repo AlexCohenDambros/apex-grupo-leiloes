@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_FILTERS, parsePage, parseFilters, serializeFilters } from './filters'
+import { DEFAULT_FILTERS, parsePage, parseFilters, serializeFilters, toPropertyType } from './filters'
+
+describe('toPropertyType', () => {
+  it('mantém os tipos conhecidos, inclusive outro', () => {
+    expect(toPropertyType('apartamento')).toBe('apartamento')
+    expect(toPropertyType('area-rural')).toBe('area-rural')
+    expect(toPropertyType('outro')).toBe('outro')
+  })
+
+  it('tipo desconhecido, vazio ou de outro formato vira outro', () => {
+    expect(toPropertyType('loja')).toBe('outro')
+    expect(toPropertyType('')).toBe('outro')
+    expect(toPropertyType(null)).toBe('outro')
+    expect(toPropertyType(7)).toBe('outro')
+  })
+})
+
+describe('filtro de tipo na URL', () => {
+  it('aceita o tipo outro', () => {
+    expect(parseFilters(new URLSearchParams('tipo=outro,casa')).types).toEqual(['outro', 'casa'])
+  })
+})
 
 describe('parseFilters', () => {
   it('aceita só valores válidos e descarta o resto', () => {

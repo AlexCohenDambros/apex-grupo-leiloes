@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { GuestOnly, RequireMember } from '@/auth/guards'
 import HomeRoute from '@/pages/HomeRoute'
+import RouteErrorPage from '@/pages/RouteErrorPage'
 
 // Telas carregadas sob demanda: a primeira tela fica mais leve.
 const SearchPage = lazy(() => import('@/pages/SearchPage'))
@@ -18,39 +19,53 @@ const ActivatePage = lazy(() => import('@/pages/auth/ActivatePage'))
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'))
 
+// Um erro numa tela aparece dentro do layout (errorElement da rota sem caminho logo abaixo dele);
+// o errorElement do próprio layout cobre um erro no cabeçalho ou no rodapé.
 export const router = createBrowserRouter([
   {
     element: <AppLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <HomeRoute /> },
-      { path: 'termos', element: <LegalPage doc="termos" /> },
-      { path: 'privacidade', element: <LegalPage doc="privacidade" /> },
       {
-        // Só alunos com conta ativada (cadastro + código válido).
-        element: <RequireMember />,
+        errorElement: <RouteErrorPage />,
         children: [
-          { path: 'busca', element: <SearchPage /> },
-          { path: 'imovel/:id', element: <LotPage /> },
-          { path: 'ir/:id', element: <RedirectPage /> },
-          { path: 'fontes', element: <AdminPage /> },
+          { index: true, element: <HomeRoute /> },
+          { path: 'termos', element: <LegalPage doc="termos" /> },
+          { path: 'privacidade', element: <LegalPage doc="privacidade" /> },
+          {
+            // Só alunos com conta ativada (cadastro + código válido).
+            element: <RequireMember />,
+            children: [
+              { path: 'busca', element: <SearchPage /> },
+              { path: 'imovel/:id', element: <LotPage /> },
+              { path: 'ir/:id', element: <RedirectPage /> },
+              { path: 'fontes', element: <AdminPage /> },
+            ],
+          },
+          { path: '*', element: <NotFoundPage /> },
         ],
       },
-      { path: '*', element: <NotFoundPage /> },
     ],
   },
   {
     element: <AuthLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       {
-        element: <GuestOnly />,
+        errorElement: <RouteErrorPage />,
         children: [
-          { path: 'entrar', element: <LoginPage /> },
-          { path: 'cadastro', element: <SignUpPage /> },
-          { path: 'recuperar-senha', element: <ForgotPasswordPage /> },
+          {
+            element: <GuestOnly />,
+            children: [
+              { path: 'entrar', element: <LoginPage /> },
+              { path: 'cadastro', element: <SignUpPage /> },
+              { path: 'recuperar-senha', element: <ForgotPasswordPage /> },
+            ],
+          },
+          { path: 'ativar', element: <ActivatePage /> },
+          { path: 'redefinir-senha', element: <ResetPasswordPage /> },
         ],
       },
-      { path: 'ativar', element: <ActivatePage /> },
-      { path: 'redefinir-senha', element: <ResetPasswordPage /> },
     ],
   },
 ])

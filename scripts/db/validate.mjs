@@ -63,6 +63,10 @@ let err = await fails(() => db.exec(read('supabase/migrations/20261129000000_pro
 check('migração 1 (perfis e códigos) roda sem erro', !err, err ?? '')
 err = await fails(() => db.exec(read('supabase/migrations/20261211000000_lots.sql')))
 check('migração 2 (lotes) roda sem erro', !err, err ?? '')
+err = await fails(() => db.exec(read('supabase/migrations/20261218000000_lots_type_outro.sql')))
+check('migração 3 (tipo outro) roda sem erro', !err, err ?? '')
+err = await fails(() => db.exec(read('supabase/migrations/20261218000000_lots_type_outro.sql')))
+check('migração 3 pode rodar de novo', !err, err ?? '')
 let t0 = Date.now()
 err = await fails(() => db.exec(read('supabase/seed/demo_lots.sql')))
 check('seed de demonstração roda sem erro', !err, err ? err : `${Date.now() - t0} ms`)
@@ -246,6 +250,9 @@ check('atualização grava histórico de preço e de status', wh.length === 2 &&
 check('praças que sumiram da fonte são apagadas e o preço segue o lance', wl.rounds === 0 && Number(wl.current_price) === 410000 && wl.price_basis === 'lance-atual')
 check('papel de coleta não grava direto na tabela de lotes', !!(await fails(() => asRole('apex_worker_login', null, `delete from public.lots`))))
 check('papel de coleta lê os lotes (para comparar o que mudou)', (await asRole('apex_worker_login', null, 'select count(*)::int n from public.lots')).rows[0].n > 0)
+const outro = await fails(() => asRole('apex_worker_login', null, 'select public.upsert_lot($1::jsonb)', [payload({ external_id: '9990003', type: 'outro', title: 'Loja comercial de teste' })]))
+check('lote do tipo outro é aceito', outro === null, outro ?? '')
+check('tipo fora da lista continua recusado', !!(await fails(() => asRole('apex_worker_login', null, 'select public.upsert_lot($1::jsonb)', [payload({ external_id: '9990004', type: 'castelo' })]))))
 check('upsert recusa URL sem https', !!(await fails(() => asRole('apex_worker_login', null, 'select public.upsert_lot($1::jsonb)', [payload({ external_id: '9990002', lot_url: 'javascript:alert(1)' })]))))
 
 // ---------- Desempenho com volume ----------

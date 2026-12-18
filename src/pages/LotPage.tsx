@@ -6,6 +6,7 @@ import { PageSkeleton } from '@/components/ui/PageSkeleton'
 import { LoadError } from '@/components/ui/LoadError'
 import { RoundStateBadge } from '@/components/lot/RoundStateBadge'
 import { LotVisual } from '@/components/lot/LotVisual'
+import { AuctioneerExitLink } from '@/components/lot/AuctioneerExit'
 import { LotTags } from '@/components/lot/LotTags'
 import { RoundsTimeline } from '@/components/lot/RoundsTimeline'
 import { priceBasisLabel } from '@/components/lot/priceLabel'
@@ -158,10 +159,8 @@ export default function LotPage() {
             <ul className="mt-5 grid gap-3 sm:grid-cols-2">
               {lot.documents.map((d) => (
                 <li key={d.kind}>
-                  <a
-                    href={`/ir/${lot.id}`}
-                    target="_blank"
-                    rel="noopener"
+                  <AuctioneerExitLink
+                    lotId={lot.id}
                     className="card-lift flex items-center justify-between gap-4 rounded-md border border-line bg-graphite p-4"
                   >
                     <span className="flex items-center gap-3">
@@ -169,8 +168,7 @@ export default function LotPage() {
                       <span className="font-medium">{docLabel[d.kind]}</span>
                     </span>
                     <ArrowUpRight size={16} className="text-warm-gray" aria-hidden="true" />
-                    <span className="sr-only">(abre em nova aba)</span>
-                  </a>
+                  </AuctioneerExitLink>
                 </li>
               ))}
             </ul>
@@ -241,16 +239,13 @@ export default function LotPage() {
               </p>
             )}
 
-            <a
-              href={`/ir/${lot.id}`}
-              target="_blank"
-              rel="noopener"
+            <AuctioneerExitLink
+              lotId={lot.id}
               className={`btn btn-lg mt-6 w-full ${isOpen && roundState !== 'encerrada' ? 'btn-primary' : 'btn-secondary'}`}
             >
               Ver no leiloeiro
               <ArrowUpRight size={18} aria-hidden="true" />
-              <span className="sr-only">(abre em nova aba)</span>
-            </a>
+            </AuctioneerExitLink>
             {!isOpen && (
               <Link to="/busca" className="link-draw mt-4 block text-center text-[14px] font-medium text-gold">
                 Ver imóveis abertos
