@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 import { createBrowserRouter } from 'react-router'
+import { ROUTER_BASENAME } from '@/lib/basePath'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { GuestOnly, RequireMember } from '@/auth/guards'
@@ -68,4 +69,4 @@ export const router = createBrowserRouter([
       },
     ],
   },
-])
+], { basename: ROUTER_BASENAME })

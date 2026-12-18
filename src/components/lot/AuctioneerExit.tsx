@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useHref } from 'react-router'
 import { ArrowUpRight, Lock, TriangleAlert, X } from 'lucide-react'
 import { repository, type LotView } from '@/data/repository'
 import { useQuery } from '@/lib/useQuery'
@@ -164,6 +165,8 @@ interface LinkProps {
 export function AuctioneerExitLink({ lotId, className, backLabel = 'Voltar ao imóvel', children, 'aria-label': ariaLabel }: LinkProps) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLAnchorElement>(null)
+  // Com o basename do roteador (/apex-grupo-leiloes/ir/... no GitHub Pages).
+  const href = useHref(`/ir/${lotId}`)
 
   function onClick(e: MouseEvent<HTMLAnchorElement>) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
@@ -179,7 +182,7 @@ export function AuctioneerExitLink({ lotId, className, backLabel = 'Voltar ao im
 
   return (
     <>
-      <a ref={anchor} href={`/ir/${lotId}`} onClick={onClick} aria-haspopup="dialog" aria-label={ariaLabel} className={className}>
+      <a ref={anchor} href={href} onClick={onClick} aria-haspopup="dialog" aria-label={ariaLabel} className={className}>
         {children}
       </a>
       {open && <AuctioneerExitDialog lotId={lotId} backLabel={backLabel} onClose={onClose} />}

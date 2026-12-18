@@ -31,6 +31,25 @@ npm run dev        # http://localhost:5173
 | `npm run typecheck` | TypeScript sem gerar arquivos |
 | `npm run test:db` | Roda as migrações e o seed num Postgres local (PGlite) e testa segurança, regras de preço, busca paginada e desempenho |
 | `npm run db:seed` | Gera de novo `supabase/seed/demo_lots.sql` a partir dos dados fictícios de `src/data/` |
+| `npm run build:pages` | Build para o GitHub Pages: base `/apex-grupo-leiloes/`, mais `404.html` e `.nojekyll` em `dist/` |
+| `npm run preview:pages` | Serve o build do Pages em `http://localhost:4173/apex-grupo-leiloes/` |
+
+## Publicar no GitHub Pages
+
+Endereço: **https://alexcohendambros.github.io/apex-grupo-leiloes/**. O workflow `.github/workflows/pages.yml` publica a cada push na `main` (ou à mão, em Actions → "Deploy GitHub Pages" → Run workflow). Antes, ele roda lint, testes e `test:db`; se algum falhar, nada é publicado.
+
+**Uma vez só, antes do primeiro deploy:**
+
+| Onde | O quê |
+| --- | --- |
+| GitHub → Settings → Pages | Source: **GitHub Actions** |
+| GitHub → Settings → Secrets and variables → Actions | Secrets `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` (os mesmos do `.env`). Sem eles o workflow falha de propósito, para não publicar a demonstração no lugar do site real |
+| Supabase → Authentication → URL Configuration (`https://supabase.com/dashboard/project/<ref>/auth/url-configuration`) | Site URL `https://alexcohendambros.github.io/apex-grupo-leiloes/`. Em Redirect URLs, os dois endereços exatos para onde o site manda os e-mails: `…/apex-grupo-leiloes/ativar` e `…/apex-grupo-leiloes/redefinir-senha`; para o desenvolvimento, `http://localhost:5173/**`. Sem isso, os links de confirmação e de nova senha voltam para o endereço errado |
+
+**Como funciona:**
+- O site fica sob `/apex-grupo-leiloes/`. O roteador recebe esse basename; arquivos de `public/` e os links de e-mail usam `src/lib/basePath.ts`. Na raiz (`npm run dev`, `npm run build`) nada muda.
+- O Pages não tem reescrita de rotas. O `404.html` é uma cópia do `index.html`: abrir `/apex-grupo-leiloes/imovel/…` direto, recarregar a página ou chegar pelo e-mail carrega o app, que mostra a tela certa (o status HTTP é 404, sem efeito para o aluno; o site é `noindex`).
+- O site publicado é público, mas os dados não: o navegador só chama funções do banco que conferem o aluno ativo (RLS). A chave publishable é pública por definição.
 
 ## Supabase
 

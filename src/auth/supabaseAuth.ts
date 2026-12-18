@@ -1,3 +1,4 @@
+import { publicUrl } from '@/lib/basePath'
 import type { AuthError as SupabaseAuthError, SupabaseClient, User } from '@supabase/supabase-js'
 import { normalizeEmail, normalizeName } from '@/lib/validation'
 import { AuthError, TERMS_VERSION, type AuthBackend, type AuthErrorCode, type Plan, type SessionUser } from './types'
@@ -115,7 +116,8 @@ export function createSupabaseBackend(supabase: SupabaseClient): AuthBackend {
     return data.session ? toSessionUser(data.session.user) : null
   }
 
-  const redirectTo = (path: string) => `${window.location.origin}${path}`
+  // Com a base do site (/apex-grupo-leiloes/ no GitHub Pages); a URL precisa estar nas Redirect URLs do Supabase.
+  const redirectTo = (path: string) => `${window.location.origin}${publicUrl(path)}`
 
   return {
     mode: 'supabase',

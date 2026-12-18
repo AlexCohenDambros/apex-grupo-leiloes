@@ -12,6 +12,7 @@ import { LotGridSkeleton } from '@/components/lot/LotGridSkeleton'
 import { LoadError } from '@/components/ui/LoadError'
 import { useNow } from '@/lib/useNow'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
+import { publicSrcSet, publicUrl } from '@/lib/basePath'
 
 const WEEK_FILTERS: LotFilters = { ...DEFAULT_FILTERS, roundWithinDays: 7, sort: 'praca-asc' }
 
@@ -34,8 +35,8 @@ export default function HomePage() {
       <section className="relative isolate flex min-h-svh flex-col overflow-hidden pt-[calc(var(--nav-h)+40px)] pb-6 lg:pt-[calc(var(--nav-h)+56px)] lg:pb-10">
         <img
           className="hero-photo absolute inset-0 -z-20 h-full w-full object-cover object-[70%_center]"
-          src="/img/photo-f193940391.jpg"
-          srcSet="/img/photo-f193940391-960.jpg 960w, /img/photo-f193940391-1280.jpg 1280w, /img/photo-f193940391.jpg 1920w"
+          src={publicUrl('/img/photo-f193940391.jpg')}
+          srcSet={publicSrcSet('/img/photo-f193940391-960.jpg 960w, /img/photo-f193940391-1280.jpg 1280w, /img/photo-f193940391.jpg 1920w')}
           sizes="100vw"
           width={1920}
           height={1208}

@@ -3,6 +3,7 @@ import { Link, Outlet } from 'react-router'
 import { ArrowLeft, Check } from 'lucide-react'
 import { BrandMark } from '@/components/ui/BrandMark'
 import { ScrollManager } from './ScrollManager'
+import { publicSrcSet, publicUrl } from '@/lib/basePath'
 
 const POINTS = [
   'Caixa e leiloeiros do Paraná numa busca só',
@@ -23,8 +24,8 @@ export function AuthLayout() {
       <aside className="relative isolate hidden overflow-hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:flex-col" aria-label="Apex Leilões">
         <img
           className="hero-photo absolute inset-0 -z-20 h-full w-full object-cover object-[65%_center]"
-          src="/img/photo-f193940391-1280.jpg"
-          srcSet="/img/photo-f193940391-960.jpg 960w, /img/photo-f193940391-1280.jpg 1280w, /img/photo-f193940391.jpg 1920w"
+          src={publicUrl('/img/photo-f193940391-1280.jpg')}
+          srcSet={publicSrcSet('/img/photo-f193940391-960.jpg 960w, /img/photo-f193940391-1280.jpg 1280w, /img/photo-f193940391.jpg 1920w')}
           sizes="52vw"
           width={1280}
           height={805}
