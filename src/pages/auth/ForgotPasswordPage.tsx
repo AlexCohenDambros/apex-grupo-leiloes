@@ -4,6 +4,7 @@ import { ArrowLeft, Mail, MailCheck } from 'lucide-react'
 import { useAuth } from '@/auth/context'
 import { TextField } from '@/components/auth/fields'
 import { AuthHeading, FormAlert, PrototypeNote, SubmitButton } from '@/components/auth/bits'
+import { useBotShield } from '@/components/auth/useBotShield'
 import { AuthError } from '@/auth/types'
 import { normalizeEmail, validateEmail } from '@/lib/validation'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -12,7 +13,7 @@ const RESEND_SECONDS = 60
 
 export default function ForgotPasswordPage() {
   useDocumentTitle('Recuperar senha')
-  const { requestPasswordReset } = useAuth()
+  const { requestPasswordReset, demoRecoveryLink } = useAuth()
   const [email, setEmail] = useState('')
   const [touched, setTouched] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -20,6 +21,7 @@ export default function ForgotPasswordPage() {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [cooldown, setCooldown] = useState(0)
   const [sendError, setSendError] = useState<string | null>(null)
+  const shield = useBotShield('recovery')
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -30,18 +32,32 @@ export default function ForgotPasswordPage() {
   const error = validateEmail(email)
 
   async function send(target: string) {
-    setLoading(true)
     setSendError(null)
+    const guard = shield.check()
+    if (!guard.ok) {
+      if (guard.reason === 'honeypot') {
+        // Robô: mostra a mesma confirmação de sempre, sem pedir nada ao servidor.
+        setSentTo(target)
+        setCooldown(RESEND_SECONDS)
+      } else {
+        setSendError(guard.message)
+      }
+      return
+    }
+    setLoading(true)
     try {
-      await requestPasswordReset(target)
+      await requestPasswordReset(target, guard.captchaToken)
       setSentTo(target)
       setCooldown(RESEND_SECONDS)
     } catch (err) {
       setSendError(err instanceof AuthError ? err.message : 'Não foi possível enviar agora. Tente de novo em instantes.')
     } finally {
       setLoading(false)
+      shield.reset()
     }
   }
+
+  const demoLink = sentTo ? demoRecoveryLink() : null
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -73,6 +89,7 @@ export default function ForgotPasswordPage() {
         )}
 
         <div className="mt-8 space-y-3">
+          {shield.fields}
           <Link to="/entrar" className="btn btn-primary btn-lg w-full">
             Voltar para o login
           </Link>
@@ -91,9 +108,11 @@ export default function ForgotPasswordPage() {
 
         <PrototypeNote>
           nenhum e-mail é enviado.{' '}
-          <Link to="/redefinir-senha" className="font-medium text-gold underline-offset-4 hover:underline">
-            Abrir a tela do link do e-mail
-          </Link>
+          {demoLink && (
+            <Link to={demoLink} className="font-medium text-gold underline-offset-4 hover:underline">
+              Abrir o link que o e-mail teria
+            </Link>
+          )}
         </PrototypeNote>
       </div>
     )
@@ -128,6 +147,7 @@ export default function ForgotPasswordPage() {
           maxLength={254}
           required
         />
+        {shield.fields}
         <SubmitButton loading={loading} loadingLabel="Enviando…">
           Enviar link de recuperação
         </SubmitButton>

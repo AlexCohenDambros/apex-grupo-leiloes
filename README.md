@@ -8,7 +8,7 @@ O plano completo do produto está em [Apex Leilões — Plano da Ferramenta de A
 
 - Roda só em `localhost`. Não tem banco, coleta nem contas em serviços externos.
 - **Contas e imóveis no Supabase.** Com o `.env` configurado, login, cadastro, ativação por código e os imóveis vêm do banco (veja [Supabase](#supabase)). Os imóveis do banco, por enquanto, são os mesmos fictícios da demonstração, carregados pelo seed.
-- **Modo simulado.** Sem `.env`, ou com `VITE_AUTH_MODE=mock`, a conta é simulada no navegador: qualquer e-mail e senha entram e qualquer código com 8+ letras e números ativa (`MM…` simula o Mastermind). Serve para testes automáticos e demonstrações offline.
+- **Modo simulado.** Sem `.env`, ou com `VITE_AUTH_MODE=mock`, a conta é simulada no navegador: qualquer e-mail e senha entram e qualquer código com 8+ letras e números ativa (`MM…` simula o Mastermind). Em "Esqueci minha senha", nenhum e-mail sai: a tela mostra o link que o e-mail teria (uso único, 1 hora). Não há CAPTCHA. Serve para testes automáticos e demonstrações offline.
 - **Todos os imóveis, números e status das fontes são fictícios.** Ruas e bairros são reais (sem número), mas valores, datas e lotes são inventados. A interface avisa isso no cabeçalho, no rodapé e na página de cada imóvel.
 - As datas das praças são relativas ao dia em que o protótipo é aberto, então contagens regressivas e "praças da semana" continuam fazendo sentido com o passar do tempo.
 
@@ -44,12 +44,14 @@ Endereço: **https://alexcohendambros.github.io/apex-grupo-leiloes/**. O workflo
 | --- | --- |
 | GitHub → Settings → Pages | Source: **GitHub Actions** |
 | GitHub → Settings → Secrets and variables → Actions | Secrets `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` (os mesmos do `.env`). Sem eles o workflow falha de propósito, para não publicar a demonstração no lugar do site real |
-| Supabase → Authentication → URL Configuration (`https://supabase.com/dashboard/project/<ref>/auth/url-configuration`) | Site URL `https://alexcohendambros.github.io/apex-grupo-leiloes/`. Em Redirect URLs, os dois endereços exatos para onde o site manda os e-mails: `…/apex-grupo-leiloes/ativar` e `…/apex-grupo-leiloes/redefinir-senha`; para o desenvolvimento, `http://localhost:5173/**`. Sem isso, os links de confirmação e de nova senha voltam para o endereço errado |
+| Supabase → Authentication → URL Configuration (`https://supabase.com/dashboard/project/<ref>/auth/url-configuration`) | Site URL `https://alexcohendambros.github.io/apex-grupo-leiloes/`. Em Redirect URLs, os dois endereços exatos para onde o site manda os e-mails: `…/apex-grupo-leiloes/ativar` e `…/apex-grupo-leiloes/redefinir-senha`; para o desenvolvimento, `http://localhost:5173/**`. Sem isso, os links de confirmação e de nova senha voltam para o endereço errado (veja [Nova senha](#nova-senha-pelo-e-mail)) |
+| GitHub → Settings → Secrets and variables → Actions → aba **Variables** (opcional) | `VITE_TURNSTILE_SITE_KEY`: a site key pública do CAPTCHA (veja [Proteção contra robôs](#proteção-contra-robôs-e-acessos-indevidos)). Vazia = sem CAPTCHA |
 
 **Como funciona:**
 - O site fica sob `/apex-grupo-leiloes/`. O roteador recebe esse basename; arquivos de `public/` e os links de e-mail usam `src/lib/basePath.ts`. Na raiz (`npm run dev`, `npm run build`) nada muda.
 - O Pages não tem reescrita de rotas. O `404.html` é uma cópia do `index.html`: abrir `/apex-grupo-leiloes/imovel/…` direto, recarregar a página ou chegar pelo e-mail carrega o app, que mostra a tela certa (o status HTTP é 404, sem efeito para o aluno; o site é `noindex`).
 - O site publicado é público, mas os dados não: o navegador só chama funções do banco que conferem o aluno ativo (RLS). A chave publishable é pública por definição.
+- O Pages não deixa mandar cabeçalhos HTTP. A Content-Security-Policy vai numa `<meta>` gerada no build, o bloqueio de iframe fica no próprio app (`src/main.tsx`) e o `robots.txt` não vale (ele precisaria estar na raiz do domínio); o `noindex` do `index.html` continua valendo. Os cabeçalhos completos estão no `vercel.json`, para quando o site for para a Vercel.
 
 ## Supabase
 
@@ -85,8 +87,48 @@ O navegador não lê nenhuma tabela de lotes, só chama as funções. Quando uma
 
 **4. Autenticação no painel.**
 - Authentication → URL Configuration: *Site URL* `http://localhost:5173` e, em *Redirect URLs*, `http://localhost:5173/**` (depois, o domínio de produção).
-- Authentication → Sign In / Providers → Email: deixe **Confirm email** ligado e, em *Password requirements*, mínimo de 8 caracteres com minúsculas, maiúsculas, números e símbolos (as mesmas regras do site).
+- Authentication → Sign In / Providers → Email: deixe **Confirm email** ligado e, em *Password requirements*, mínimo de 8 caracteres com minúsculas, maiúsculas, números e símbolos (as mesmas regras do site). Ligue também **Secure password change** e, no plano Pro, **Prevent use of leaked passwords**.
 - O envio de e-mail padrão do Supabase tem limite baixo por hora e serve só para testes. Antes de abrir para alunos, configure um SMTP próprio em Authentication → Emails.
+- Depois de `20261218000000_lots_type_outro.sql`, rode [supabase/migrations/20261218120000_redeem_confirmed_email.sql](supabase/migrations/20261218120000_redeem_confirmed_email.sql): um código gerado com o e-mail do comprador só ativa a conta com esse e-mail **confirmado**.
+
+### Nova senha pelo e-mail
+
+Fluxo: `/entrar` → "Esqueci minha senha" (`/recuperar-senha`) → e-mail → o link abre `/redefinir-senha` → nova senha forte com confirmação → sucesso, e as sessões em outros aparelhos são encerradas. A tela de pedido responde igual exista ou não a conta.
+
+O link do e-mail pode chegar de três jeitos; a tela aceita os três ([src/lib/authLink.ts](src/lib/authLink.ts)):
+
+| Link | Quando | Observação |
+| --- | --- | --- |
+| `?token_hash=…&type=recovery` | Modelo de e-mail recomendado (abaixo) | Funciona em qualquer navegador ou aparelho. O token só é gasto quando o aluno salva a senha, então antivírus de e-mail (como o do Outlook/Hotmail) que "abrem" o link antes não o invalidam |
+| `?code=…` | Modelo padrão do Supabase (`{{ .ConfirmationURL }}`) | Só funciona no mesmo navegador em que a senha foi pedida (fluxo PKCE) |
+| `?error=…` ou `#error=…` | Link expirado, já usado ou recusado | A tela explica e oferece "Pedir novo link" |
+
+Se o link cair em outra página (a URL de `/redefinir-senha` faltando nas Redirect URLs faz o Supabase mandar para a Site URL), o site leva o aluno à tela de nova senha mesmo assim.
+
+**Modelo do e-mail (recomendado).** Authentication → Emails → Templates → **Reset Password**, troque o link por:
+
+```html
+<h2>Criar nova senha</h2>
+<p>Recebemos um pedido para criar uma nova senha no Apex Leilões.</p>
+<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Criar nova senha</a></p>
+<p>Se você não pediu, ignore este e-mail: sua senha continua a mesma.</p>
+```
+
+`{{ .RedirectTo }}` é o endereço de `/redefinir-senha` que o site envia (com a base do GitHub Pages, quando houver).
+
+### Proteção contra robôs e acessos indevidos
+
+| Camada | Onde | O que faz |
+| --- | --- | --- |
+| Dados | Banco (RLS e funções) | O navegador não lê tabela nenhuma, só o próprio perfil. Toda função de leitura chama `assert_active_member`: conta criada direto pela API, sem código válido, não vê nada. O `npm run test:db` varre as permissões e falha se algo nascer liberado |
+| CAPTCHA | Supabase Auth + Cloudflare Turnstile | Cadastro, login, pedido de nova senha e reenvio da confirmação mandam o token (`captchaToken`); o Supabase confere no servidor, inclusive para quem chama a API direto. Liga com `VITE_TURNSTILE_SITE_KEY` (site key pública) + o CAPTCHA ligado no Supabase. Sem a variável, ou no modo simulado, o site funciona sem CAPTCHA |
+| Formulários | `src/lib/botGuard.ts`, `useBotShield` | Campo isca invisível (honeypot) e tempo mínimo de preenchimento. Robô que preenche o campo isca recebe a resposta de sempre e nada vai ao servidor |
+| Limites | Supabase Auth → Rate Limits | Limites por IP de login, cadastro, e-mails e verificações |
+| Rotas | `src/auth/guards.tsx` | Visitante vai para `/entrar`, conta sem código para `/ativar`; volta do login só para caminhos internos (`safeRedirect`) |
+| Navegador | `vercel.json` (Vercel) e `<meta>` do build (Pages) | CSP só com o próprio site, o Supabase e o Turnstile; sem iframe de terceiros (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS e `noindex` |
+| Buscadores | `index.html`, `X-Robots-Tag`, `public/robots.txt` | O site todo fica fora dos buscadores; as áreas de aluno e as telas de conta nem são visitadas por robôs que respeitam o `robots.txt` |
+
+A chave **secreta** do Turnstile vai só no painel do Supabase; se ela aparecer no `.env`, o app se recusa a iniciar, como já acontece com a `sb_secret_` e a `service_role`.
 
 **Fluxo:** cadastro → e-mail de confirmação → o link abre `/ativar` já logado → código → acesso liberado. Contas criadas pelo painel do Supabase, sem os dados do cadastro, são recusadas pelo gatilho: crie as contas pelo site.
 
@@ -111,7 +153,7 @@ Quem entra continua conectado entre visitas, até clicar em **Sair da conta** e 
 | `/cadastro` | Etapa 1: nome, sobrenome, e-mail, data de nascimento, senha forte com barra de força, confirmação e aceite dos termos | Visitante |
 | `/ativar` | Etapa 2: código único recebido na compra do curso | Conta sem código |
 | `/recuperar-senha` | Pede o e-mail e confirma o envio do link, sem revelar se a conta existe | Visitante |
-| `/redefinir-senha` | Tela aberta pelo link do e-mail: nova senha forte | Todos |
+| `/redefinir-senha` | Tela aberta pelo link do e-mail: nova senha forte com confirmação. Link expirado ou inválido mostra o motivo e "Pedir novo link" | Todos |
 | `/termos`, `/privacidade` | Minutas dos Termos de Uso e da Política de Privacidade (LGPD), para revisão jurídica | Todos |
 | `/busca` | Busca com filtros (cidade, tipo, preço, desconto, data da praça, modalidade, pagamento, fonte) e ordenação. Os filtros ficam na URL, então uma busca pode ser compartilhada | Aluno ativo |
 | `/imovel/:id` | Resumo do imóvel: dados, pontos de atenção, documentos, fontes, histórico, praças e botão "Ver no leiloeiro" | Aluno ativo |
@@ -153,6 +195,9 @@ scripts/db/          # validação do banco em Postgres local (npm run test:db) 
 - **Autenticação isolada.** As telas usam só `useAuth()`. [src/auth/backend.ts](src/auth/backend.ts) escolhe o Supabase ([supabaseAuth.ts](src/auth/supabaseAuth.ts)) ou a simulação ([mockAuth.ts](src/auth/mockAuth.ts)). Status, plano e uso do código só mudam por funções no banco; o navegador não consegue se promover a aluno ativo. A trava das rotas no front é experiência de uso: quando os imóveis forem para o banco, as views precisam exigir `profiles.status = 'active'` (RLS).
 - **Validação dos formulários testada.** E-mail, senha forte (8+ caracteres, maiúscula, minúscula, número e símbolo; máximo de 72, o limite do bcrypt), nome, idade mínima de 18 anos, código e redirecionamento seguro depois do login (só caminhos internos) ficam em [src/lib/validation.ts](src/lib/validation.ts), com testes.
 - **Aceite registrado.** O cadastro guarda a versão e a data do aceite dos Termos e da Política. O consentimento para receber novidades é separado, opcional e começa desmarcado.
+- **Nova senha sem depender do navegador.** O link recomendado traz o token (`token_hash`), trocado pela sessão só quando o aluno salva a senha. Os parâmetros saem da URL logo depois de lidos, e a mensagem de erro do link nunca é mostrada como veio (só o código, de uma lista conhecida). Depois de salvar, as outras sessões da conta são encerradas.
+- **Sem revelar quem tem conta.** "Esqueci minha senha" e o cadastro de um e-mail que já existe respondem do mesmo jeito que para um e-mail novo.
+- **Cabeçalhos e CSP testados.** A CSP sai de [src/lib/security.ts](src/lib/security.ts): o build põe na `<meta>`, e um teste confere que o `vercel.json` manda a mesma política.
 - **Marca provisória.** O logotipo oficial em SVG ainda não foi recebido; [src/components/ui/BrandMark.tsx](src/components/ui/BrandMark.tsx) é o único ponto a trocar.
 
 ## Créditos

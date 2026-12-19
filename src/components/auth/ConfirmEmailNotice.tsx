@@ -4,6 +4,7 @@ import { MailCheck } from 'lucide-react'
 import { useAuth } from '@/auth/context'
 import { AuthError } from '@/auth/types'
 import { AuthHeading, FormAlert } from './bits'
+import { useBotShield } from './useBotShield'
 
 const RESEND_SECONDS = 60
 
@@ -16,6 +17,8 @@ export function ConfirmEmailNotice({ email }: { email: string }) {
   const [cooldown, setCooldown] = useState(RESEND_SECONDS)
   const [sending, setSending] = useState(false)
   const [feedback, setFeedback] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
+  // O reenvio também passa pelo CAPTCHA, quando ele está ligado no Supabase.
+  const shield = useBotShield('recovery')
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -24,16 +27,22 @@ export function ConfirmEmailNotice({ email }: { email: string }) {
   }, [cooldown])
 
   async function resend() {
+    const guard = shield.check()
+    if (!guard.ok) {
+      setFeedback({ tone: 'error', text: guard.reason === 'honeypot' ? 'Não foi possível reenviar agora.' : guard.message })
+      return
+    }
     setSending(true)
     setFeedback(null)
     try {
-      await resendConfirmation(email)
+      await resendConfirmation(email, guard.captchaToken)
       setFeedback({ tone: 'info', text: 'Enviamos um novo link. Pode levar alguns minutos.' })
       setCooldown(RESEND_SECONDS)
     } catch (err) {
       setFeedback({ tone: 'error', text: err instanceof AuthError ? err.message : 'Não foi possível reenviar agora.' })
     } finally {
       setSending(false)
+      shield.reset()
     }
   }
 
@@ -45,7 +54,8 @@ export function ConfirmEmailNotice({ email }: { email: string }) {
       <div className="mt-6" role="status">
         <AuthHeading title="Confirme seu e-mail">
           Enviamos um link para <span className="text-ivory">{email}</span>. Abra o e-mail e clique no link: você volta para
-          cá já conectado, para informar o código de acesso.
+          cá já conectado, para informar o código de acesso. Se este e-mail já tiver uma conta, nenhum link novo é enviado:
+          entre com sua senha ou recupere o acesso.
         </AuthHeading>
       </div>
 
@@ -62,6 +72,7 @@ export function ConfirmEmailNotice({ email }: { email: string }) {
       )}
 
       <div className="mt-8 space-y-3">
+        {shield.fields}
         <button type="button" className="btn btn-secondary w-full" disabled={cooldown > 0 || sending} onClick={() => void resend()}>
           {sending ? 'Reenviando…' : cooldown > 0 ? `Reenviar e-mail em ${cooldown}s` : 'Reenviar e-mail'}
         </button>

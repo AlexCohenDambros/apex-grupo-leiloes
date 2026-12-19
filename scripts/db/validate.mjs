@@ -33,6 +33,7 @@ await db.exec(`
     id uuid primary key default gen_random_uuid(),
     email text,
     raw_user_meta_data jsonb,
+    email_confirmed_at timestamptz default now(),
     created_at timestamptz default now()
   );
   create function auth.uid() returns uuid language sql stable
@@ -67,6 +68,10 @@ err = await fails(() => db.exec(read('supabase/migrations/20261218000000_lots_ty
 check('migração 3 (tipo outro) roda sem erro', !err, err ?? '')
 err = await fails(() => db.exec(read('supabase/migrations/20261218000000_lots_type_outro.sql')))
 check('migração 3 pode rodar de novo', !err, err ?? '')
+err = await fails(() => db.exec(read('supabase/migrations/20261218120000_redeem_confirmed_email.sql')))
+check('migração 4 (código ligado ao e-mail exige confirmação) roda sem erro', !err, err ?? '')
+err = await fails(() => db.exec(read('supabase/migrations/20261218120000_redeem_confirmed_email.sql')))
+check('migração 4 pode rodar de novo', !err, err ?? '')
 let t0 = Date.now()
 err = await fails(() => db.exec(read('supabase/seed/demo_lots.sql')))
 check('seed de demonstração roda sem erro', !err, err ? err : `${Date.now() - t0} ms`)
@@ -112,6 +117,21 @@ const upd = await asUser(userA, `update public.profiles set first_name = 'Ana Ma
 check('aluno não altera o perfil de outra pessoa', upd.affectedRows === 0)
 check('navegador não lê a tabela de códigos', !!(await fails(() => asUser(userA, 'select * from public.access_codes'))))
 
+// Código gerado com o e-mail do comprador: só a conta com esse e-mail, e com o e-mail confirmado.
+const userD = (await db.query(`insert into auth.users (email, raw_user_meta_data, email_confirmed_at) values ($1, $2, null) returning id`,
+  ['diego@exemplo.com', meta()])).rows[0].id
+const userE = await signup('eva@exemplo.com', meta())
+const bound = (await db.query(`select access_code from public.generate_access_codes('professional', 1, 'Diego@Exemplo.com')`)).rows[0].access_code
+const boundStatus = async () => (await db.query(`select status from public.access_codes where code_hash = encode(extensions.digest($1, 'sha256'), 'hex')`, [bound.replace(/-/g, '')])).rows[0].status
+r = (await asUser(userE, 'select public.redeem_access_code($1) as r', [bound])).rows[0].r
+check('código com e-mail do comprador não ativa conta de outro e-mail', r.error === 'invalid_code', JSON.stringify(r))
+r = (await asUser(userD, 'select public.redeem_access_code($1) as r', [bound])).rows[0].r
+check('código com e-mail do comprador exige o e-mail confirmado (e não é gasto)', r.error === 'email_not_confirmed' && (await boundStatus()) === 'issued', JSON.stringify(r))
+await db.query('update auth.users set email_confirmed_at = now() where id = $1', [userD])
+r = (await asUser(userD, 'select public.redeem_access_code($1) as r', [bound])).rows[0].r
+check('com o e-mail confirmado, o código do comprador ativa a conta', r.ok === true && (await boundStatus()) === 'redeemed', JSON.stringify(r))
+check('visitante não chama a ativação', !!(await fails(() => asAnon('select public.redeem_access_code($1)', [codes[2]]))))
+
 // ---------- Segurança dos lotes ----------
 check('visitante não lê a tabela de lotes', !!(await fails(() => asAnon('select * from public.lots'))))
 check('aluno também não lê a tabela de lotes direto', !!(await fails(() => asUser(userA, 'select * from public.lots'))))
@@ -119,6 +139,28 @@ check('visitante não chama a busca', !!(await fails(() => asAnon('select public
 check('visitante não chama a página do imóvel', !!(await fails(() => asAnon(`select public.get_lot('mg-41872')`))))
 check('visitante não grava lotes', !!(await fails(() => asAnon(`select public.upsert_lot('{}'::jsonb)`))))
 check('aluno não grava lotes', !!(await fails(() => asUser(userA, `select public.upsert_lot('{}'::jsonb)`))))
+
+// Varredura de permissões: nada novo pode nascer liberado para o navegador sem querer.
+const tablesFor = async (role, privs) => (await db.query(
+  `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'p') and has_table_privilege($1, c.oid, $2) order by 1`, [role, privs])).rows.map((x) => x.relname)
+check('visitante (anon) não tem acesso a nenhuma tabela ou view', (await tablesFor('anon', 'select, insert, update, delete')).length === 0)
+const authTables = await tablesFor('authenticated', 'select, insert, update, delete')
+check('aluno logado só lê o próprio perfil (nenhuma outra tabela)', JSON.stringify(authTables) === '["profiles"]', authTables.join(','))
+const fnsFor = async (role) => (await db.query(
+  `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and has_function_privilege($1, p.oid, 'execute') order by 1`, [role])).rows.map((x) => x.proname)
+const anonFns = await fnsFor('anon')
+check('visitante só chama get_lot_stats e get_showcase_lots', JSON.stringify(anonFns) === '["get_lot_stats","get_showcase_lots"]', anonFns.join(','))
+const authFns = await fnsFor('authenticated')
+const AUTH_FNS = ['get_lot', 'get_lot_filter_options', 'get_lot_stats', 'get_showcase_lots', 'get_source_health', 'redeem_access_code', 'register_click', 'search_lots']
+check('aluno logado só chama as funções do site', JSON.stringify(authFns) === JSON.stringify(AUTH_FNS), authFns.join(','))
+const unsafeFns = (await db.query(
+  `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prokind = 'f'
+      and (not coalesce(p.proconfig::text[] && array['search_path=""', 'search_path='], false)
+           or p.prosrc ~* '\\mexecute\\M')`)).rows.map((x) => x.proname)
+check('toda função do site fixa o search_path e nenhuma usa SQL dinâmico (execute)', unsafeFns.length === 0, unsafeFns.join(','))
 
 const stats = (await asAnon('select public.get_lot_stats() s')).rows[0].s
 const tsStats = statsOf(new Date())

@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_ANON_KEY?: string
   /** "mock" força a autenticação simulada, mesmo com o Supabase configurado. */
   readonly VITE_AUTH_MODE?: string
+  /** Site key (pública) do Cloudflare Turnstile. Sem ela, os formulários não pedem CAPTCHA. */
+  readonly VITE_TURNSTILE_SITE_KEY?: string
 }
 
 interface ImportMeta {

@@ -464,6 +464,7 @@ A fase 0 começa com o arquivo da Caixa-PR e com cinco pendências que dependem 
 - [ ] Identificar as plataformas white-label mais usadas pelos leiloeiros do PR.
 - [ ] Criar o projeto Supabase Pro e o time Vercel Pro, escolher o servidor do worker em São Paulo e ativar PostGIS, pg\_trgm, pgmq e pg\_cron.
 - [ ] Criar o monorepo, as migrações do banco, os tokens visuais e o primeiro coletor Python (Caixa).
+- [x] Nova senha pelo e-mail funcionando em qualquer navegador (link com token, link expirado explicado) e proteção do acesso: CAPTCHA Cloudflare Turnstile no cadastro, login e nova senha (pronto, liga por variável), campo isca e tempo mínimo nos formulários, cabeçalhos de segurança (CSP, sem iframe, HSTS, noindex) e varredura de permissões do banco nos testes. Falta o dono ligar o CAPTCHA e os limites no painel do Supabase (README).
 
 ## Fontes consultadas
 

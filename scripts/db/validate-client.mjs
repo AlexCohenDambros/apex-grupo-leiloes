@@ -18,7 +18,7 @@ const db = await PGlite.create({ extensions: { pgcrypto, pg_trgm } })
 await db.exec(`
   create schema if not exists extensions; create schema if not exists auth;
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
-  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb, created_at timestamptz default now());
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb, email_confirmed_at timestamptz default now(), created_at timestamptz default now());
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema public, auth, extensions to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
@@ -28,6 +28,7 @@ await db.exec(`
 await db.exec(read('supabase/migrations/20261129000000_profiles_access_codes.sql'))
 await db.exec(read('supabase/migrations/20261211000000_lots.sql'))
 await db.exec(read('supabase/migrations/20261218000000_lots_type_outro.sql'))
+await db.exec(read('supabase/migrations/20261218120000_redeem_confirmed_email.sql'))
 await db.exec(read('supabase/seed/demo_lots.sql'))
 const uid = (await db.query(`insert into auth.users (email, raw_user_meta_data) values ('a@exemplo.com', '{"first_name":"Ana","last_name":"Souza","birth_date":"1990-01-01","terms_version":"v1"}') returning id`)).rows[0].id
 await db.query(`update public.profiles set status = 'active', plan = 'professional' where id = $1`, [uid])

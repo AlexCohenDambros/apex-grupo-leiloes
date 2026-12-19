@@ -7,6 +7,7 @@ import { Checkbox, PasswordField, TextField } from '@/components/auth/fields'
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter'
 import { ConfirmEmailNotice } from '@/components/auth/ConfirmEmailNotice'
 import { AuthHeading, FormAlert, PrototypeNote, SignupSteps, SubmitButton } from '@/components/auth/bits'
+import { useBotShield } from '@/components/auth/useBotShield'
 import {
   PASSWORD_MAX,
   birthInputToIso,
@@ -54,6 +55,7 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [awaitingConfirmation, setAwaitingConfirmation] = useState<string | null>(null)
+  const shield = useBotShield('signup')
 
   const errors: Record<Field, string | null> = {
     firstName: validateName(values.firstName, 'nome'),
@@ -79,6 +81,11 @@ export default function SignUpPage() {
       document.getElementById(FIELD_IDS[firstInvalid])?.focus()
       return
     }
+    const guard = shield.check()
+    if (!guard.ok) {
+      setFormError(guard.reason === 'honeypot' ? 'Não foi possível criar a conta agora. Tente de novo em instantes.' : guard.message)
+      return
+    }
     setLoading(true)
     try {
       const result = await signUp({
@@ -89,7 +96,7 @@ export default function SignUpPage() {
         birthDate: birthInputToIso(values.birthDate) ?? '',
         acceptedTerms: values.terms,
         marketingOptIn: values.marketing,
-      })
+      }, guard.captchaToken)
       if (result.needsEmailConfirmation) {
         setAwaitingConfirmation(values.email.trim().toLowerCase())
         setLoading(false)
@@ -98,6 +105,8 @@ export default function SignUpPage() {
     } catch (err) {
       setFormError(err instanceof AuthError ? err.message : 'Não foi possível criar a conta agora. Tente de novo em instantes.')
       setLoading(false)
+    } finally {
+      shield.reset()
     }
   }
 
@@ -248,6 +257,8 @@ export default function SignUpPage() {
             Quero receber por e-mail novidades da Apex Academy e do Apex Leilões. <span className="text-warm-gray">(opcional)</span>
           </Checkbox>
         </div>
+
+        {shield.fields}
 
         <div className="pt-2">
           <SubmitButton loading={loading} loadingLabel="Criando conta…">

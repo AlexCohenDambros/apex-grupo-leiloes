@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/context'
 import { AuthError } from '@/auth/types'
 import { TextField, PasswordField } from '@/components/auth/fields'
 import { AuthHeading, FormAlert, PrototypeNote, SubmitButton } from '@/components/auth/bits'
+import { useBotShield } from '@/components/auth/useBotShield'
 import { validateEmail } from '@/lib/validation'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
@@ -31,6 +32,7 @@ export default function LoginPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [unconfirmed, setUnconfirmed] = useState(false)
   const [resent, setResent] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const shield = useBotShield('login')
 
   const errors = {
     email: validateEmail(email),
@@ -48,14 +50,40 @@ export default function LoginPage() {
       document.getElementById(errors.email ? 'login-email' : 'login-senha')?.focus()
       return
     }
+    const guard = shield.check()
+    if (!guard.ok) {
+      // Robô que preencheu o campo isca: a mesma resposta de uma senha errada, sem chamar o servidor.
+      setFormError(guard.reason === 'honeypot' ? 'E-mail ou senha incorretos.' : guard.message)
+      return
+    }
     setLoading(true)
     try {
-      await signIn(email, password)
+      await signIn(email, password, guard.captchaToken)
       // O guard de rota leva ao destino (ou à ativação, se a conta ainda não tem código).
     } catch (err) {
       setFormError(err instanceof AuthError ? err.message : 'Não foi possível entrar agora. Tente de novo em instantes.')
       setUnconfirmed(err instanceof AuthError && err.code === 'email_not_confirmed')
       setLoading(false)
+    } finally {
+      // O token do CAPTCHA vale uma vez: pede outro para a próxima tentativa (ou o reenvio).
+      shield.reset()
+    }
+  }
+
+  async function resend() {
+    const guard = shield.check()
+    if (!guard.ok) {
+      setResent('error')
+      return
+    }
+    setResent('sending')
+    try {
+      await resendConfirmation(email, guard.captchaToken)
+      setResent('sent')
+    } catch {
+      setResent('error')
+    } finally {
+      shield.reset()
     }
   }
 
@@ -77,15 +105,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     disabled={resent === 'sending'}
-                    onClick={async () => {
-                      setResent('sending')
-                      try {
-                        await resendConfirmation(email)
-                        setResent('sent')
-                      } catch {
-                        setResent('error')
-                      }
-                    }}
+                    onClick={() => void resend()}
                     className="font-semibold text-gold underline-offset-4 hover:underline"
                   >
                     {resent === 'sending' ? 'Enviando…' : resent === 'error' ? 'Não deu certo. Tentar reenviar de novo' : 'Reenviar e-mail de confirmação'}
@@ -132,6 +152,8 @@ export default function LoginPage() {
             </Link>
           }
         />
+
+        {shield.fields}
 
         <div className="pt-2">
           <SubmitButton loading={loading} loadingLabel="Entrando…">

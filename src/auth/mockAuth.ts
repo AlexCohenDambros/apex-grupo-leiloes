@@ -5,12 +5,17 @@
  * - Nenhuma senha é guardada: o login aceita qualquer e-mail e senha válidos.
  * - Os dados de conta ficam só no localStorage deste navegador.
  * - Qualquer código com 8+ letras e números ativa a conta (MM… simula o Mastermind).
+ * - Nova senha: o pedido gera um link de uso único, válido por 1 hora, mostrado na tela
+ *   (nenhum e-mail é enviado). Sem o link, a tela de nova senha avisa que ele é inválido.
+ * - O CAPTCHA não existe aqui: o token recebido é ignorado.
  */
 import { normalizeEmail, normalizeName } from '@/lib/validation'
+import { MOCK_RECOVERY_TTL_MS, checkMockRecovery, type MockRecoveryTicket } from './mockRecovery'
 import { AuthError, TERMS_VERSION, type AuthBackend, type Plan, type SessionUser, type SignUpInput } from './types'
 
 export const SESSION_KEY = 'apex.session.v1'
 export const USERS_KEY = 'apex.mock-users.v1'
+export const RECOVERY_KEY = 'apex.mock-recovery.v1'
 
 const LATENCY_MS = 650
 const wait = (ms = LATENCY_MS) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -77,12 +82,40 @@ function capitalize(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s
 }
 
+/** E-mail desconhecido vira aluno já ativado, com o nome tirado do e-mail. */
+function userFromEmail(email: string): SessionUser {
+  const local = email.split('@')[0] ?? 'aluno'
+  const [first = 'Aluno', ...rest] = local.split(/[._-]+/).filter(Boolean).map(capitalize)
+  const now = new Date().toISOString()
+  return {
+    id: crypto.randomUUID(),
+    email,
+    firstName: first,
+    lastName: rest.join(' '),
+    birthDate: null,
+    status: 'active',
+    plan: 'professional',
+    termsVersion: TERMS_VERSION,
+    termsAcceptedAt: now,
+    marketingOptIn: false,
+    createdAt: now,
+    activatedAt: now,
+  }
+}
+
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return 'mock_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 export const mockBackend: AuthBackend = {
   mode: 'mock',
 
   initialUser: () => readSessionUser(),
 
   loadUser: async () => readSessionUser(),
+
+  recoveryPending: () => false,
 
   subscribe(onChange) {
     // Sair (ou entrar) em uma aba vale para as outras abas abertas.
@@ -93,36 +126,19 @@ export const mockBackend: AuthBackend = {
     return () => window.removeEventListener('storage', onStorage)
   },
 
-  async signIn(rawEmail, _password) {
+  async signIn(rawEmail, _password, _captchaToken) {
     await wait()
     const email = normalizeEmail(rawEmail)
     let user = readUsers()[email]
     if (!user) {
-      // E-mail desconhecido entra como aluno já ativado, com o nome tirado do e-mail.
-      const local = email.split('@')[0] ?? 'aluno'
-      const [first = 'Aluno', ...rest] = local.split(/[._-]+/).filter(Boolean).map(capitalize)
-      const now = new Date().toISOString()
-      user = {
-        id: crypto.randomUUID(),
-        email,
-        firstName: first,
-        lastName: rest.join(' '),
-        birthDate: null,
-        status: 'active',
-        plan: 'professional',
-        termsVersion: TERMS_VERSION,
-        termsAcceptedAt: now,
-        marketingOptIn: false,
-        createdAt: now,
-        activatedAt: now,
-      }
+      user = userFromEmail(email)
       saveUser(user)
     }
     startSession(user)
     return user
   },
 
-  async signUp(input: SignUpInput) {
+  async signUp(input: SignUpInput, _captchaToken) {
     await wait()
     if (!input.acceptedTerms) throw new AuthError('É preciso aceitar os Termos de Uso e a Política de Privacidade.', 'signup_rejected')
     const email = normalizeEmail(input.email)
@@ -164,9 +180,43 @@ export const mockBackend: AuthBackend = {
   resendConfirmation: () => wait(),
 
   // A resposta é a mesma exista ou não a conta, para não revelar quais e-mails estão cadastrados.
-  requestPasswordReset: () => wait(),
+  async requestPasswordReset(rawEmail, _captchaToken) {
+    await wait()
+    const ticket: MockRecoveryTicket = {
+      email: normalizeEmail(rawEmail),
+      tokenHash: randomToken(),
+      expiresAt: Date.now() + MOCK_RECOVERY_TTL_MS,
+    }
+    // Um pedido novo invalida o link anterior, como no Supabase.
+    writeJson(RECOVERY_KEY, ticket)
+  },
 
-  resetPassword: () => wait(),
+  async verifyRecoveryToken(tokenHash) {
+    await wait()
+    const check = checkMockRecovery(readJson(RECOVERY_KEY), tokenHash, Date.now())
+    if (!check.ok) throw new AuthError('Este link de nova senha expirou ou já foi usado. Peça um novo.', 'recovery_link_invalid')
+    // Uso único: o link não abre de novo.
+    writeJson(RECOVERY_KEY, null)
+    let user = readUsers()[check.email]
+    if (!user) {
+      user = userFromEmail(check.email)
+      saveUser(user)
+    }
+    startSession(user)
+    return user
+  },
+
+  async resetPassword() {
+    await wait()
+    if (!readSessionUser()) throw new AuthError('Sua sessão expirou. Peça um novo link de nova senha.', 'session_expired')
+  },
+
+  demoRecoveryLink() {
+    const ticket = readJson(RECOVERY_KEY) as Partial<MockRecoveryTicket> | null
+    if (!ticket || typeof ticket.tokenHash !== 'string') return null
+    // Caminho do roteador (sem a base do site): a tela usa num <Link>.
+    return `/redefinir-senha?token_hash=${encodeURIComponent(ticket.tokenHash)}&type=recovery`
+  },
 
   async signOut() {
     writeJson(SESSION_KEY, null)

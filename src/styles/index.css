@@ -225,6 +225,21 @@
     animation: shimmer 1.6s infinite;
   }
 
+  /* Campo isca contra robôs (honeypot): existe no formulário, mas ninguém vê nem alcança pelo Tab. */
+  .hp-field {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* CAPTCHA (Turnstile): só ocupa espaço quando a Cloudflare pede um clique. */
+  .captcha-box:empty { display: none; }
+  .captcha-box iframe { max-width: 100%; }
+
   /* Campo de texto dos formulários de conta. */
   .input {
     width: 100%;

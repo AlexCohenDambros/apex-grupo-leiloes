@@ -4,6 +4,7 @@ import { ArrowLeft, Check } from 'lucide-react'
 import { BrandMark } from '@/components/ui/BrandMark'
 import { ScrollManager } from './ScrollManager'
 import { publicSrcSet, publicUrl } from '@/lib/basePath'
+import { RecoveryRedirect } from '@/auth/RecoveryRedirect'
 
 const POINTS = [
   'Caixa e leiloeiros do Paraná numa busca só',
@@ -19,6 +20,7 @@ export function AuthLayout() {
   return (
     <div className="grid min-h-svh lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <ScrollManager />
+      <RecoveryRedirect />
 
       {/* ---------- Painel da marca (desktop) ---------- */}
       <aside className="relative isolate hidden overflow-hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:flex-col" aria-label="Apex Leilões">

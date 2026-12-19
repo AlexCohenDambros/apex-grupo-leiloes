@@ -1,0 +1,23 @@
+# Apex Leilões: ferramenta exclusiva para alunos. Nada aqui deve aparecer em buscadores.
+# A página inicial fica liberada só para o robô ler o "noindex" (meta e cabeçalho X-Robots-Tag);
+# as áreas de aluno e as telas de conta ficam bloqueadas.
+User-agent: *
+Disallow: /busca
+Disallow: /imovel/
+Disallow: /ir/
+Disallow: /fontes
+Disallow: /entrar
+Disallow: /cadastro
+Disallow: /ativar
+Disallow: /recuperar-senha
+Disallow: /redefinir-senha
+Disallow: /termos
+Disallow: /privacidade
+
+# Robôs de IA e de coleta: o site inteiro.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Bytespider
+Disallow: /

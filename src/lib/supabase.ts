@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { looksLikeTurnstileSecret, parseTurnstileSiteKey } from './security'
 
 /**
  * Cliente Supabase do navegador. Usa SOMENTE a chave publishable (ou a anon antiga):
@@ -41,3 +42,14 @@ function makeClient(): SupabaseClient | null {
 }
 
 export const supabase = makeClient()
+
+/**
+ * Chave PÚBLICA do Cloudflare Turnstile (CAPTCHA). Só vale com o Supabase: no modo simulado não há
+ * CAPTCHA. A chave secreta do Turnstile fica no painel do Supabase (Authentication → Attack Protection),
+ * nunca aqui: o app se recusa a iniciar se ela estiver no .env.
+ */
+const rawTurnstileKey = import.meta.env.VITE_TURNSTILE_SITE_KEY
+if (looksLikeTurnstileSecret(rawTurnstileKey)) {
+  throw new Error('A chave secreta do Turnstile está no .env do front. Use a site key (pública) em VITE_TURNSTILE_SITE_KEY.')
+}
+export const turnstileSiteKey: string | null = supabase ? parseTurnstileSiteKey(rawTurnstileKey) : null

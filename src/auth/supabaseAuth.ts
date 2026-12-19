@@ -1,7 +1,15 @@
 import { publicUrl } from '@/lib/basePath'
 import type { AuthError as SupabaseAuthError, SupabaseClient, User } from '@supabase/supabase-js'
 import { normalizeEmail, normalizeName } from '@/lib/validation'
-import { AuthError, TERMS_VERSION, type AuthBackend, type AuthErrorCode, type Plan, type SessionUser } from './types'
+import {
+  AuthError,
+  TERMS_VERSION,
+  type AuthBackend,
+  type AuthErrorCode,
+  type CaptchaToken,
+  type Plan,
+  type SessionUser,
+} from './types'
 
 /** Colunas de public.profiles (supabase/migrations/20261129000000_profiles_access_codes.sql). */
 interface ProfileRow {
@@ -34,6 +42,8 @@ const MESSAGES: Record<AuthErrorCode, string> = {
   account_suspended: 'Seu acesso está suspenso por reembolso ou estorno da compra. Fale com o suporte da Apex Academy.',
   session_expired: 'Sua sessão expirou. Entre de novo para continuar.',
   signup_rejected: 'Não foi possível criar a conta. Confira a data de nascimento (18 anos ou mais) e o aceite dos termos.',
+  captcha_failed: 'Não foi possível confirmar que você é uma pessoa. Aguarde a verificação de segurança terminar e tente de novo.',
+  recovery_link_invalid: 'Este link de nova senha expirou ou já foi usado. Peça um novo.',
   network: 'Sem conexão com o servidor. Verifique sua internet e tente de novo.',
   unknown: 'Algo deu errado. Tente de novo em instantes.',
 }
@@ -44,6 +54,8 @@ const fail = (code: AuthErrorCode): AuthError => new AuthError(MESSAGES[code], c
 function mapAuthError(error: SupabaseAuthError, context: 'signin' | 'signup' | 'reset' | 'other' = 'other'): AuthError {
   if (error.name === 'AuthRetryableFetchError' || error.status === 0) return fail('network')
   switch (error.code) {
+    case 'captcha_failed':
+      return fail('captcha_failed')
     case 'invalid_credentials':
       return fail('invalid_credentials')
     case 'email_not_confirmed':
@@ -62,7 +74,13 @@ function mapAuthError(error: SupabaseAuthError, context: 'signin' | 'signup' | '
       return fail('invalid_email')
     case 'session_not_found':
     case 'refresh_token_not_found':
+    case 'reauthentication_needed':
       return fail('session_expired')
+    case 'otp_expired':
+    case 'flow_state_expired':
+    case 'flow_state_not_found':
+    case 'bad_code_verifier':
+      return fail('recovery_link_invalid')
   }
   if (error.status === 429) return fail('rate_limited')
   // O gatilho handle_new_user recusa o cadastro (idade, termos): o Supabase devolve erro 500.
@@ -70,6 +88,9 @@ function mapAuthError(error: SupabaseAuthError, context: 'signin' | 'signup' | '
   if (context === 'reset' && error.message?.toLowerCase().includes('session')) return fail('session_expired')
   return fail('unknown')
 }
+
+/** Só manda o token ao Supabase quando existe (CAPTCHA ligado). */
+const captcha = (token: CaptchaToken) => (token ? { captchaToken: token } : {})
 
 function fromMetadata(user: User): SessionUser {
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>
@@ -91,6 +112,16 @@ function fromMetadata(user: User): SessionUser {
 }
 
 export function createSupabaseBackend(supabase: SupabaseClient): AuthBackend {
+  // O link de nova senha no fluxo PKCE (?code=…) é trocado pela sessão logo que o cliente nasce,
+  // antes de a tela se inscrever. Este ouvinte, registrado na mesma hora, guarda o evento.
+  let recovering = false
+  const recoveryListeners = new Set<() => void>()
+  supabase.auth.onAuthStateChange((event) => {
+    if (event !== 'PASSWORD_RECOVERY') return
+    recovering = true
+    recoveryListeners.forEach((fn) => fn())
+  })
+
   async function toSessionUser(user: User): Promise<SessionUser> {
     const { data, error } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', user.id).maybeSingle<ProfileRow>()
     // Sem perfil (ou sem conexão): trata como conta pendente; a ativação explica o problema.
@@ -126,7 +157,10 @@ export function createSupabaseBackend(supabase: SupabaseClient): AuthBackend {
 
     loadUser: currentUser,
 
-    subscribe(onChange) {
+    recoveryPending: () => recovering,
+
+    subscribe(onChange, onRecovery) {
+      if (onRecovery) recoveryListeners.add(onRecovery)
       const { data } = supabase.auth.onAuthStateChange((_event, session) => {
         // Não chamar o Supabase dentro do callback (a documentação alerta para travamento):
         // a leitura do perfil roda logo depois.
@@ -135,21 +169,29 @@ export function createSupabaseBackend(supabase: SupabaseClient): AuthBackend {
           else void toSessionUser(session.user).then(onChange)
         }, 0)
       })
-      return () => data.subscription.unsubscribe()
+      return () => {
+        if (onRecovery) recoveryListeners.delete(onRecovery)
+        data.subscription.unsubscribe()
+      }
     },
 
-    async signIn(email, password) {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password })
+    async signIn(email, password, captchaToken) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizeEmail(email),
+        password,
+        options: captcha(captchaToken),
+      })
       if (error) throw mapAuthError(error, 'signin')
       return toSessionUser(data.user)
     },
 
-    async signUp(input) {
+    async signUp(input, captchaToken) {
       if (!input.acceptedTerms) throw fail('signup_rejected')
       const { data, error } = await supabase.auth.signUp({
         email: normalizeEmail(input.email),
         password: input.password,
         options: {
+          ...captcha(captchaToken),
           emailRedirectTo: redirectTo('/ativar'),
           // Lidos pelo gatilho handle_new_user, que valida e cria o perfil.
           data: {
@@ -162,8 +204,8 @@ export function createSupabaseBackend(supabase: SupabaseClient): AuthBackend {
         },
       })
       if (error) throw mapAuthError(error, 'signup')
-      // Com confirmação de e-mail ligada, um e-mail já cadastrado volta sem identidades.
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw fail('email_taken')
+      // Com confirmação de e-mail ligada, um e-mail já cadastrado volta sem identidades. A tela mostra
+      // a mesma resposta de um cadastro novo ("confira seu e-mail"), para não revelar quem tem conta.
       if (data.session) return { user: await toSessionUser(data.session.user), needsEmailConfirmation: false }
       return { user: null, needsEmailConfirmation: true }
     },
@@ -181,6 +223,11 @@ export function createSupabaseBackend(supabase: SupabaseClient): AuthBackend {
             throw fail(result.error)
           case 'not_authenticated':
             throw fail('session_expired')
+          case 'email_not_confirmed':
+            throw new AuthError(
+              'Este código está ligado ao e-mail da compra. Confirme seu e-mail pelo link que enviamos e tente de novo.',
+              'email_not_confirmed',
+            )
           case 'profile_not_found':
             throw new AuthError('Não encontramos o perfil da sua conta. Saia e crie a conta de novo pelo site ou fale com o suporte.', 'unknown')
           default:
@@ -192,29 +239,46 @@ export function createSupabaseBackend(supabase: SupabaseClient): AuthBackend {
       return user
     },
 
-    async resendConfirmation(email) {
+    async resendConfirmation(email, captchaToken) {
       const { error } = await supabase.auth.resend({
         type: 'signup',
         email: normalizeEmail(email),
-        options: { emailRedirectTo: redirectTo('/ativar') },
+        options: { ...captcha(captchaToken), emailRedirectTo: redirectTo('/ativar') },
       })
       if (error) throw mapAuthError(error)
     },
 
-    async requestPasswordReset(email) {
+    async requestPasswordReset(email, captchaToken) {
+      // O link do e-mail volta para a tela de nova senha. A URL exata precisa estar nas
+      // Redirect URLs do Supabase; senão o Supabase manda para a Site URL (README, "Nova senha").
       const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), {
+        ...captcha(captchaToken),
         redirectTo: redirectTo('/redefinir-senha'),
       })
-      // Só erros de limite ou conexão aparecem: a tela nunca revela se o e-mail existe.
+      // Só falha de conexão ou de CAPTCHA aparece. O limite de envios do Supabase vale só para
+      // contas que existem, então ele também é tratado como sucesso: a tela nunca revela se o e-mail existe.
       if (error) {
         const mapped = mapAuthError(error)
-        if (mapped.code === 'rate_limited' || mapped.code === 'network') throw mapped
+        if (mapped.code === 'network' || mapped.code === 'captcha_failed') throw mapped
       }
+    },
+
+    async verifyRecoveryToken(tokenHash) {
+      const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+      if (error) {
+        const mapped = mapAuthError(error)
+        throw mapped.code === 'network' ? mapped : fail('recovery_link_invalid')
+      }
+      if (!data.user) throw fail('recovery_link_invalid')
+      return toSessionUser(data.user)
     },
 
     async resetPassword(password) {
       const { error } = await supabase.auth.updateUser({ password })
       if (error) throw mapAuthError(error, 'reset')
+      recovering = false
+      // Quem tinha a senha antiga (ou uma sessão roubada) sai dos outros aparelhos.
+      await supabase.auth.signOut({ scope: 'others' }).catch(() => undefined)
     },
 
     async signOut() {

@@ -54,6 +54,9 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          # Opcional: site key PÚBLICA do Cloudflare Turnstile (Settings → Secrets and variables →
+          # Actions → aba Variables). Vazia = sem CAPTCHA. Ligue o CAPTCHA no Supabase só depois de publicar com ela.
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
         run: npm run build:pages
 
       - uses: actions/configure-pages@v5
